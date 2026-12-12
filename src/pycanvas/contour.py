@@ -18,10 +18,11 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .colourlevels import Levels
 from .raster import add_line, frame_clip
 from .scene import Scene
 
-__all__ = ["contour_segments", "paint_contour_lines"]
+__all__ = ["contour_segments", "contoured", "paint_contour_lines"]
 
 #: ``kMAXCONTOUR``: the most crossings a cell's edge may have noted.
 MAX_CONTOUR = 404
@@ -139,14 +140,22 @@ def _look_of(scene: Scene, layer: Any, level: int, count: int) -> tuple[Any, int
     return color, width, style
 
 
-def paint_contour_lines(scene: Scene, layer: Any) -> None:
+def contoured(layer: Any, scale: Levels | None) -> tuple[list[float], np.ndarray[Any, Any]]:
+    """The levels to follow and the contents they are followed through: those of the layer, or
+    of the ``scale`` its pad shades by - logarithms, on a logarithmic one."""
+    values = np.asarray(layer.values, float)
+    if scale is None:
+        return list(layer.contours) or levels_of(values, int(layer.levels)), values
+    return scale.widened(0.01).starts(), scale.heights(values)
+
+
+def paint_contour_lines(scene: Scene, layer: Any, scale: Levels | None = None) -> None:
     """``CONT1``, ``CONT2`` or ``CONT3``: each level's segments, clipped to the frame."""
-    levels = list(getattr(layer, "contours", ()))
-    levels = levels or levels_of(np.asarray(layer.values, float), int(layer.levels))
     from .datapaint import pixels_of
 
+    levels, values = contoured(layer, scale)
     grouped: dict[tuple[Any, int, int], list[Any]] = {}
-    for start, end in contour_segments(layer.x, layer.y, np.asarray(layer.values, float), levels):
+    for start, end in contour_segments(layer.x, layer.y, values, levels):
         pixels = pixels_of(scene, [start.x, end.x], [start.y, end.y])
         key = _look_of(scene, layer, start.level, len(levels))
         grouped.setdefault(key, []).append(pixels)

@@ -24,9 +24,11 @@ said too.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any, cast
 
+import numpy as np
 from pyfit.function import Function
 from pyfit.graph import Graph
 from pyfit.graph2d import Graph2D
@@ -36,23 +38,27 @@ from pyhist.efficiency import Efficiency
 from pyhist.hist import Histogram
 from pymultiplot import picture
 from pymultiplot.backends.withmatplotlib import DRAWN
-from pymultiplot.model import Contour, Curve, Dots, Frame, Mesh, Picture
+from pymultiplot.model import Contour, Curve, Dots, Frame, Labels, Mesh, Picture
 
 from . import errors as _errors
+from .colourlevels import CONTOURS, Levels, cells_of, levels_of, paint_cells
 from .contour import paint_contour_lines
-from .datapaint import PAINTED, paint_zone
+from .contourfill import paint_contour_areas, paint_contour_bands
+from .datapaint import PAINTED, paint_zone, pixels_of
+from .latex import paint_latex
 from .legobox import paint_h3_boxes
 from .model import lookup
-from .options import strip_same
+from .options import histogram_option, strip_same
+from .paletteaxis import paint_scale
 from .paves import stats_box
 from .scene import Scene
 from .statbox import default_stats, shows_stats
 
 __all__ = ["DATA", "paint_data"]
 
-#: Where a histogram's colour scale goes, without a saved ``TPaletteAxis``: how
-#: far right of the frame it starts, and how wide it is, as fractions of the pad.
-PALETTE_GAP, PALETTE_WIDTH = 0.005, 0.05
+#: ``PaintText``'s: ``gStyle``'s text font, how high a number is for each unit of the markers'
+#: size, and how far it stands above a bin's top - these two as fractions of the pad.
+TEXT_FONT, TEXT_SIZE, TEXT_LIFT = 62, 0.02, 0.004
 #: The attributes whose colour a canvas may have saved, and the keyword each is.
 COLOURED = (("fLineColor", "color"), ("fMarkerColor", "markercolor"))
 
@@ -81,9 +87,11 @@ def _saved_colours(scene: Scene, obj: Any) -> dict[str, Any]:
 def _pad_default(obj: Any, option: str) -> str:
     """ROOT's pad paints a 2-D histogram given no option as ``COL``, with no colour scale:
     ``THistPainter``'s default since 6.30. The plots of :mod:`xrdroot.plot` add the scale
-    to say what the colours mean; a pad is drawn as ROOT draws it."""
-    if not str(getattr(obj, "classname", "")).startswith("TH2"):
+    to say what the colours mean; a pad is drawn as ROOT draws it. ``CJUST`` is of the scale,
+    which the pad paints, and ``COL2`` is ``COL`` by another algorithm."""
+    if not str(getattr(obj, "classname", "")).startswith(("TH2", "TProfile2D")):
         return option
+    option = re.sub("CJUST", "", re.sub("(COLZ?)2", r"\1", option, flags=re.I), flags=re.I)
     if option.strip().upper() == "SAME":
         return "COL SAME"
     return option if option.strip() else "COL"
@@ -126,12 +134,7 @@ def _draw(scene: Scene, obj: Any, drawn: Picture) -> None:
     for index, layer in enumerate(drawn.layers):
         if _painted(scene, layer, obj):
             continue
-        scale = isinstance(layer, Mesh) and layer.scale
-        if isinstance(layer, Mesh):
-            layer = layer._replace(scale=False)  # the pad places it, not matplotlib
-        artist = DRAWN[type(layer)](ax, layer, frame, drawn.native if index == 0 else {})
-        if scale:
-            _palette(scene, artist, obj)
+        DRAWN[type(layer)](ax, layer, frame, drawn.native if index == 0 else {})
     ax.set_xlim(*limits[0])
     ax.set_ylim(*limits[1])
 
@@ -163,9 +166,10 @@ def _gradient_fill(scene: Scene, obj: Any) -> int | None:
 
 def _painted(scene: Scene, layer: Any, obj: Any) -> bool:
     """A layer the pad paints in pixels itself, as ROOT's painters do; whether it was one."""
-    if isinstance(layer, Contour) and layer.mode:
-        paint_contour_lines(scene, layer)
-        return True
+    for kind, paint in SCALED:
+        if isinstance(layer, kind):
+            paint(scene, layer, obj)
+            return True
     if type(layer) not in PAINTED:
         return False
     if isinstance(layer, Curve) and isinstance(obj, Graph):
@@ -173,42 +177,115 @@ def _painted(scene: Scene, layer: Any, obj: Any) -> bool:
     painter = cast("Callable[[Scene, Any], None]", PAINTED[type(layer)])
     painter(scene, layer)
     if isinstance(layer, Dots) and layer.scale is not None:
-        _palette(scene, _mappable(layer), obj)
+        _dots_scale(scene, layer, obj)
     return True
 
 
-def _mappable(layer: Dots) -> Any:
-    """What a colour bar is made of for points coloured by a scale: the scale on its palette."""
-    from matplotlib.cm import ScalarMappable
-    from matplotlib.colors import Normalize
+def _shaded(scene: Scene, layer: Mesh, obj: Any) -> None:
+    """``COL``: the cells in their levels' colours, and ``COLZ``'s scale beside them.
 
-    from .scatterplot import colormap
+    One drawn ``SAME`` is shaded on the scale of the first two-dimensional histogram of the
+    pad, as ROOT shades it.
+    """
+    cells = cells_of(obj, layer)
+    first = _scale_owner(scene, obj)
+    values = cells.values if first is obj else cells_of(first, layer).values
+    levels = _levels(scene, first, values)
+    if levels is not None:
+        paint_cells(scene, cells, levels)
+    if layer.scale:
+        _scale_beside(scene, obj, values)
 
+
+def _contoured(scene: Scene, layer: Contour, obj: Any) -> None:
+    """``CONT``: each level's lines, or what they go round filled, and ``CONTZ``'s scale."""
+    values = np.asarray(layer.values, float)
+    levels = _levels(scene, obj, values)
+    if levels is None:
+        return
+    if layer.mode:
+        paint_contour_lines(scene, layer, levels)
+    elif "CONT4" in _option_of(scene, obj):
+        paint_contour_bands(scene, layer, levels)
+    else:
+        paint_contour_areas(scene, layer, levels)
+    if layer.scale:
+        _scale_beside(scene, obj, values)
+
+
+def _labelled(scene: Scene, layer: Labels, obj: Any) -> None:
+    """``TEXT``: ``PaintText``'s numbers in ``gStyle``'s text font and the markers' colour, two
+    hundredths of the pad high for each of the markers' size - in the middle of a cell, or
+    just over the top of a bin of a histogram of one axis, where they stand on end unless the
+    option says an angle."""
+    flat = len(getattr(obj, "axes", "xy")) == 1
+    angle = 90.0 if flat and not re.search(r"TEXT\d", _option_of(scene, obj)) else layer.angle
+    align = {0.0: 21, 90.0: 12}.get(angle, 11) if flat else 22
+    attributes = {"font": TEXT_FONT, "size": TEXT_SIZE * float(lookup(obj, "fMarkerSize", 1.0)),
+                  "color": int(lookup(obj, "fMarkerColor", 1)), "align": align,
+                  "angle": angle}  # fmt: skip
+    (xmin, xmax), (ymin, ymax) = scene.ax.get_xlim(), scene.ax.get_ylim()
+    places = pixels_of(scene, layer.x, layer.y)
+    places[:, 1] -= (TEXT_LIFT if flat else 0.0) * scene.pixels[1]
+    for x, y, place, text in zip(layer.x, layer.y, places, layer.texts, strict=True):
+        if xmin <= x <= xmax and ymin <= y <= ymax:
+            paint_latex(scene, text, (float(place[0]), float(place[1])), attributes)
+
+
+#: The layers the pad paints by what they were made from, as well as by what they are.
+SCALED: tuple[tuple[type, Callable[[Scene, Any, Any], None]], ...] = (
+    (Mesh, _shaded), (Contour, _contoured), (Labels, _labelled),
+)  # fmt: skip
+
+
+def _option_of(scene: Scene, obj: Any) -> str:
+    """The option the pad draws ``obj`` with, in capitals; none for what it only drew with."""
+    drawn = next((option for one, option in scene.pad.primitives if one is obj), "")
+    return str(drawn).upper()
+
+
+def _levels(scene: Scene, obj: Any, values: Any) -> Levels | None:
+    """The levels of ``values``, as many as the session's ``gStyle`` makes where ``obj`` says
+    nothing: a live pad brings its number with it."""
+    return levels_of(obj, values, scene.pad.logz, int(scene.pad.get("fNumberContours", CONTOURS)))
+
+
+def _scale_beside(scene: Scene, obj: Any, values: Any) -> None:
+    """``Z``: the scale of what ``obj`` was drawn in, as long as its values have one."""
+    levels = _levels(scene, obj, values)
+    if levels is not None:
+        paint_scale(scene, levels, lookup(obj, "fZaxis") or {}, _saved_scale(scene, obj),
+                    "CJUST" in _option_of(scene, obj))  # fmt: skip
+
+
+def _scale_owner(scene: Scene, obj: Any) -> Any:
+    """What the colours of ``obj`` are measured by: itself, or what it is drawn ``SAME`` as."""
+    for one, option in scene.pad.primitives:
+        if one is obj and "SAME" not in str(option).upper():
+            return obj
+        if isinstance(one, Histogram) and len(one.axes) == 2:
+            return one
+    return obj
+
+
+def _saved_scale(scene: Scene, obj: Any) -> Any:
+    """The ``TPaletteAxis`` of ``obj``, once it was drawn with one: kept among its functions,
+    or drawn in the pad."""
+    held = [one for one in getattr(obj, "functions", []) if _is_scale(one)]
+    beside = [one for one, _ in scene.pad.primitives if _is_scale(one)]
+    return next((one for one in [*held, *beside] if lookup(one, "fH", obj) is obj), None)
+
+
+def _is_scale(one: Any) -> bool:
+    return getattr(one, "classname", "") == "TPaletteAxis"
+
+
+def _dots_scale(scene: Scene, layer: Dots, obj: Any) -> None:
+    """The scale of points coloured by a value: a ``TScatter``'s, as fine as its palette is."""
     low, high = layer.scale or (0.0, 1.0)
-    return ScalarMappable(norm=Normalize(low, high), cmap=colormap(layer.palette))
-
-
-def _palette(scene: Scene, mesh: Any, h: Any) -> None:
-    """The colour scale of ``COLZ``, where its ``TPaletteAxis`` was, or in the right margin."""
-    held = getattr(h, "functions", [])
-    saved = [one for one in held if getattr(one, "classname", "") == "TPaletteAxis"]
-    _left, right, bottom, top = scene.pad.margins
-    corners = (1 - right + PALETTE_GAP, bottom, 1 - right + PALETTE_GAP + PALETTE_WIDTH, 1 - top)
-    if saved:
-        corners = tuple(
-            float(saved[0].get(name, 0.0)) for name in ("fX1NDC", "fY1NDC", "fX2NDC", "fY2NDC")
-        )  # type: ignore[assignment]
-    x, y, w, height = scene.box
-    rect = (
-        x + corners[0] * w,
-        y + corners[1] * height,
-        (corners[2] - corners[0]) * w,
-        (corners[3] - corners[1]) * height,
-    )
-    cax = scene.figure.add_axes(rect, label=f"{scene.pad.name} palette")
-    scene.figure.colorbar(mesh, cax=cax)
-    axis = lookup(h, "fZaxis") or {}
-    cax.tick_params(direction="in", labelsize=scene.text_points(lookup(axis, "fLabelSize", 0.035)))
+    count = len(scene.colors.colormap().colors)
+    paint_scale(scene, Levels(low, high, count, (), False), lookup(obj, "fZaxis") or {},
+                _saved_scale(scene, obj))  # fmt: skip
 
 
 # -- what ROOT hangs on what it draws -------------------------------------------------
@@ -259,6 +336,8 @@ def paint_histogram(scene: Scene, h: Histogram, option: str) -> None:
     elif len(h.axes) == 2 and three_d_kind(option) and "SAME" not in upper:
         scene.solid = True
         paint_three_d(scene, h, option)
+        if "Z" in histogram_option(option):
+            _scale_beside(scene, h, np.asarray(h.values(), float))
     else:
         _paint(scene, h, option)
     _stats(scene, h, option)

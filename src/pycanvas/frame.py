@@ -111,6 +111,8 @@ def _axes_of(obj: Any) -> Any:
     return framing if isinstance(framing, Histogram) else None
 
 
+#: How low the frame's fill and its outline are drawn: under all the data.
+BACKDROP, OUTLINE = -50, -40
 #: The frame's attributes, as a ``TFrame`` keeps them and as its pad does.
 FRAME_MEMBERS = {
     "fFillStyle": ("fFrameFillStyle", 1001),
@@ -131,7 +133,11 @@ def _frame_style(pad: Pad) -> dict[str, Any]:
 
 
 def _frame(scene: Scene) -> None:
-    """The frame's fill behind the data, and its outline in the frame's line style."""
+    """The frame's fill and its outline in the frame's line style, both behind the data.
+
+    ``PaintFrame`` comes first, so a colour plot's cells lie over the far sides of the outline,
+    and the axes painted after them draw the near ones again.
+    """
     from matplotlib.patches import Rectangle
 
     from .gradient import shade
@@ -139,7 +145,7 @@ def _frame(scene: Scene) -> None:
     style = _frame_style(scene.pad)
     fills, _hatch, alpha = styles.fill(style["fFillStyle"])
     if fills:
-        backdrop = Rectangle((0, 0), 1, 1, transform=scene.ax.transAxes, zorder=-50,
+        backdrop = Rectangle((0, 0), 1, 1, transform=scene.ax.transAxes, zorder=BACKDROP,
                              facecolor=scene.colors.rgba(style["fFillColor"], alpha),
                              edgecolor="none")  # fmt: skip
         scene.ax.add_artist(backdrop)
@@ -150,15 +156,15 @@ def _frame(scene: Scene) -> None:
         spine.set_visible(False)
     x0, y0, x1, y1 = frame_clip(scene)
     corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)]
-    add_line(scene, corners, scene.colors.stroke(style["fLineColor"]), int(style["fLineWidth"]))
-
-
+    outline = add_line(scene, corners, scene.colors.stroke(style["fLineColor"]),
+                       int(style["fLineWidth"]))  # fmt: skip
+    outline.set_zorder(OUTLINE)  # what reaches the frame's edge is painted over it
 
 
 def dress(scene: Scene) -> None:
-    """The frame's fill and outline, and its axes painted over them, once everything is drawn.
+    """The frame's fill and outline behind everything, and its axes, once everything is drawn.
 
-    They are drawn last, when the pad's range is known, but at the heights the scene
+    They are drawn last, when the pad's range is known, but the axes at the heights the scene
     kept for them just above the owner's data - so the stats box, the title and a legend
     drawn later stand over them, as in ROOT. A lego or surface plot has neither: its
     box and axes are its own.

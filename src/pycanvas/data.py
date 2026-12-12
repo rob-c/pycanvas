@@ -36,11 +36,11 @@ from pyhist.efficiency import Efficiency
 from pyhist.hist import Histogram
 from pymultiplot import picture
 from pymultiplot.backends.withmatplotlib import DRAWN
-from pymultiplot.model import Contour, Dots, Frame, Mesh, Picture
+from pymultiplot.model import Contour, Curve, Dots, Frame, Mesh, Picture
 
 from . import errors as _errors
 from .contour import paint_contour_lines
-from .datapaint import PAINTED
+from .datapaint import PAINTED, paint_zone
 from .legobox import paint_h3_boxes
 from .model import lookup
 from .options import strip_same
@@ -168,6 +168,8 @@ def _painted(scene: Scene, layer: Any, obj: Any) -> bool:
         return True
     if type(layer) not in PAINTED:
         return False
+    if isinstance(layer, Curve) and isinstance(obj, Graph):
+        paint_zone(scene, layer)
     painter = cast("Callable[[Scene, Any], None]", PAINTED[type(layer)])
     painter(scene, layer)
     if isinstance(layer, Dots) and layer.scale is not None:

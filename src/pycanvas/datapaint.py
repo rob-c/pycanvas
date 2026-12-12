@@ -23,8 +23,9 @@ from . import styles
 from .marks import draw_markers
 from .raster import add_line, frame_clip
 from .scene import Scene
+from .zone import exclusion_zone, pen
 
-__all__ = ["PAINTED", "pixels_of"]
+__all__ = ["PAINTED", "paint_zone", "pixels_of"]
 
 #: ``gStyle``'s ``fEndErrorSize``: the pixels an error bar's end reaches either side.
 END_ERROR = 2
@@ -60,9 +61,9 @@ def _clipped(scene: Scene, pixels: np.ndarray[Any, Any]) -> np.ndarray[Any, Any]
 def polyline(scene: Scene, pixels: np.ndarray[Any, Any], look: Look, clip: bool = True) -> None:
     """A line through ``pixels``, each rounded to the whole pixel ``TImageDump`` puts it at."""
     finite = pixels[np.all(np.isfinite(pixels), axis=1)]
-    if len(finite) < 2 or not look.color or look.width <= 0:
+    if len(finite) < 2 or not look.color or pen(look.width) == 0:
         return
-    add_line(scene, _clipped(scene, finite), look.color, round(look.width), look.line_style,
+    add_line(scene, _clipped(scene, finite), look.color, look.width, look.line_style,
              frame_clip(scene) if clip else None)  # fmt: skip
 
 
@@ -132,6 +133,15 @@ def paint_steps(scene: Scene, layer: Steps) -> None:
 def paint_curve(scene: Scene, layer: Curve) -> None:
     """A graph's or function's line through its points, clipped to the frame."""
     polyline(scene, pixels_of(scene, layer.x, layer.y), layer.look)
+
+
+def paint_zone(scene: Scene, layer: Curve) -> None:
+    """The shaded side of an exclusion graph, whose line is a hundred wide or more."""
+    pixels = pixels_of(scene, layer.x, layer.y)
+    finite = pixels[np.all(np.isfinite(pixels), axis=1)]
+    zone = exclusion_zone(finite, layer.look.width, max(scene.canvas))
+    if zone is not None:
+        _fill(scene, zone, layer.look)
 
 
 def _solid(look: Look) -> Look:

@@ -23,6 +23,8 @@ from typing import Any
 
 import numpy as np
 
+from .zone import pen
+
 __all__ = ["PixelLine", "polyline_pixels", "segment_pixels", "straight_pixels", "thin_pixels"]
 
 #: Pixels as ``TASImage`` sets them: their columns, and their rows.
@@ -332,8 +334,11 @@ def root_dashes(style: Any) -> tuple[int, ...]:
 
 def add_line(scene: Any, points: Any, color: Any, thick: Any = 1, style: Any = 1,
              clip: Any = None, many: bool = False) -> PixelLine:  # fmt: skip
-    """A :class:`PixelLine` through canvas ``points`` (or, ``many``, each of a list), on top."""
-    line = PixelLine(scene, points, color, int(thick), root_dashes(style), clip, many)
+    """A :class:`PixelLine` through canvas ``points`` (or, ``many``, each of a list), on top.
+
+    ``thick`` is ROOT's ``fLineWidth``, whose hundreds are an exclusion graph's shaded side.
+    """
+    line = PixelLine(scene, points, color, pen(thick), root_dashes(style), clip, many)
     line.set_zorder(scene.layer())
     scene.ax.add_artist(line)
     line.set_clip_on(False)

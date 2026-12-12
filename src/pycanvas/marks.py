@@ -137,6 +137,7 @@ def draw_markers(scene: Any, pixels: np.ndarray[Any, Any], style: int, size: flo
         [path.transformed(Affine2D().scale(1, -1))], offsets=points, transform=scale,
         facecolors=[color] if filled else ["none"], edgecolors=["none"] if filled else [color],
         linewidths=[0.72 * max(width, 1)], zorder=scene.layer(), clip_on=False,
+        urls=EACH_ALONE,
     )  # fmt: skip
     if hasattr(collection, "set_offset_transform"):
         collection.set_offset_transform(scene.display)
@@ -146,5 +147,9 @@ def draw_markers(scene: Any, pixels: np.ndarray[Any, Any], style: int, size: flo
     scene.ax.add_collection(collection, autolim=False)
 
 
+#: Two links, both to nothing: a collection with more than one is drawn marker by marker. One of
+#: a single path otherwise goes through Agg's stamp, which rounds each point to a whole pixel
+#: and puts the marker's middle one pixel right of, and one below, the pixel it was given.
+EACH_ALONE = (None, None)
 #: What marks a marker's collection, which is placed at pixels' middles and never snapped.
 MARKER_GID = "root-markers"

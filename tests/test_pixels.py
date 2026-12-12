@@ -1,0 +1,119 @@
+"""Markers and lines are the pixels ROOT sets, every one, as its own pictures of them show.
+
+The pictures in ``data`` are ROOT 6.40.04's, of every marker style at five sizes - one of them
+in a colour half let through - and of lines of seven widths, solid and dashed, in every
+direction; ``data/pixels.C`` draws them.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.backends.backend_svg import FigureCanvasSVG
+from matplotlib.figure import Figure
+from matplotlib.image import imread
+
+from pycanvas import stamps
+from pycanvas.colors import Colors
+from pycanvas.marks import base_style, line_width, marker_path, marker_stamp
+from pycanvas.marks import draw_markers as draw
+from pycanvas.raster import add_line
+from pycanvas.scene import Scene
+
+DATA = Path(__file__).parent / "data"
+#: The size of ROOT's pictures, and each size of marker drawn in one.
+WIDE, HIGH = 1000, 600
+SIZES = {"tiny": 0.3, "small": 0.7, "default": 1.0, "large": 2.5, "clear": 1.5}
+
+
+def _scene(width: int = WIDE, height: int = HIGH, dpi: int = 100) -> Scene:
+    figure = Figure(figsize=(width / 100, height / 100), dpi=dpi)
+    pad = SimpleNamespace(margins=(0, 0, 0, 0))
+    scene = Scene(figure, pad, (0, 0, 1, 1), Colors(), (width, height), [])
+    scene.ax = figure.add_axes((0, 0, 1, 1))
+    scene.ax.axis("off")
+    return scene
+
+
+def _shown(scene: Scene) -> np.ndarray:
+    canvas = FigureCanvasAgg(scene.figure)
+    canvas.draw()
+    return np.asarray(canvas.buffer_rgba())[:, :, :3].astype(int)
+
+
+def _roots(name: str) -> np.ndarray:
+    return np.rint(imread(DATA / f"{name}.png")[:, :, :3] * 255).astype(int)
+
+
+@pytest.mark.parametrize("name", SIZES)
+def test_every_marker_is_drawn_in_the_pixels_root_draws_it_in(name):
+    scene = _scene()
+    ink = (0.0, 0.0, 0.0, 0.5) if name == "clear" else "black"
+    for style in range(1, 100):
+        at = (30 + 40 * ((style - 1) % 20), 30 + 40 * ((style - 1) // 20))
+        draw(scene, np.array([at], dtype=float), style, SIZES[name], ink)
+    # a ring's soft edge rounds a level apart, where ROOT's alpha is a byte of its colour's
+    assert np.abs(_shown(scene) - _roots(f"markers-{name}")).max() <= 1
+
+
+def test_lines_of_every_width_dash_and_direction_are_the_pixels_root_draws():
+    scene = _scene()
+    for k in range(112):
+        x, y, turn, reach = 35 + 70 * (k % 14), 35 + 70 * (k // 14), 0.41 * k, 5 + 7 * k % 28
+        dx, dy = reach * math.cos(turn), reach * math.sin(turn)
+        ends = [(int(x - dx), HIGH - int(y - dy)), (int(x + dx), HIGH - int(y + dy))]
+        add_line(scene, ends, "black", 1 + k % 14 % 7, 1 if k % 14 < 7 else 1 + k // 14 % 5)
+    assert np.abs(_shown(scene) - _roots("lines")).max() == 0
+
+
+def test_a_style_from_fifty_is_one_before_it_again_with_wider_lines():
+    assert [base_style(style) for style in (50, 53, 67, 68, 86)] == [2, 24, 46, 2, 2]
+    assert [line_width(style) for style in (20, 49, 50, 67, 68, 86)] == [1, 1, 2, 2, 3, 4]
+    assert [base_style(style) for style in (4, 8, 12, 0, -21)] == [24, 20, 1, 1, 21]
+
+
+def test_markers_laid_over_each_other_darken_only_where_they_are_see_through():
+    middle = []
+    for ink in ((0.0, 0.0, 0.0, 0.5), (0.0, 0.0, 0.0, 1.0)):
+        scene = _scene(20, 20)
+        draw(scene, np.full((2, 2), 10.0), 21, 0.5, ink)
+        middle.append(int(_shown(scene)[10, 10, 0]))
+    assert middle == [63, 0]  # (255 * 128 >> 8) * 128 >> 8, in the whole numbers ROOT mixes in
+
+
+def test_a_marker_over_the_edge_is_what_is_inside_and_one_that_is_hidden_is_not_drawn():
+    scene = _scene(20, 20)
+    draw(scene, np.array([[0.0, 0.0], [19.0, 19.0]]), 21, 1.0, "black")
+    assert (_shown(scene)[:, :, 0] == 0).sum() == 4 * 4 + 5 * 5
+    (marks,) = scene.ax.collections
+    marks.set_visible(False)
+    assert (_shown(scene) == 255).all()
+    draw(scene, np.zeros((0, 2)), 21, 1.0, "black")
+    assert len(scene.ax.collections) == 1
+
+
+@pytest.mark.parametrize("style", [1, 2, 3, 5, 7, 20, 21, 22, 24, 25, 29, 32, 38, 45, 49, 51])
+def test_a_picture_of_another_size_or_kind_draws_a_marker_by_its_outline(style, tmp_path):
+    scene = _scene(40, 40, dpi=300)
+    draw(scene, np.array([[20.0, 20.0]]), style, 2.0, "black")
+    shown = _shown(scene)
+    rows, columns = np.nonzero(shown[:, :, 0] < 128)
+    reach = 3 * (np.abs(marker_path(style, 2.0)[0].vertices).max() + 2)
+    assert shown.shape == (120, 120, 3)
+    assert abs(rows - 61.5).max() <= reach and abs(columns - 61.5).max() <= reach
+    FigureCanvasSVG(scene.figure).print_svg(tmp_path / "mark.svg")
+    assert "root-markers" in (tmp_path / "mark.svg").read_text()
+
+
+def test_a_marker_too_small_for_its_shape_is_still_a_pixel_where_root_sets_one():
+    assert marker_stamp(21, 0.0).tolist() == [[0, 0, 255]]
+    assert marker_stamp(20, 0.1).tolist() == []  # a disc of no radius is none
+    assert marker_stamp(20, 0.1, alpha=127).tolist() == [[0, 0, 255]]  # but its middle is
+    picture = np.full((2, 2, 4), 255, dtype=np.uint8)
+    stamps.blend(picture, np.zeros((1, 2), dtype=int), marker_stamp(20, 0.1), (0, 0, 0, 1.0))
+    assert (picture == 255).all()

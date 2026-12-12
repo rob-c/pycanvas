@@ -355,7 +355,14 @@ def _shrunk(size: float, long: float, room: float) -> float:
 
 def _stats_sizes(scene: Scene, prim: Any, lines: list[Any], row: float,
                  width: float) -> tuple[float, float]:  # fmt: skip
-    """``TPaveStats``'s text size and title size when left at 0: most of a row, less to fit."""
+    """``TPaveStats``'s text size and title size: its own, or what fits when it is left at 0."""
+    size = float(lookup(prim, "fTextSize", 0.0) or 0.0)
+    return (size, size) if size else _fitting_sizes(scene, prim, lines, row, width)
+
+
+def _fitting_sizes(scene: Scene, prim: Any, lines: list[Any], row: float,
+                   width: float) -> tuple[float, float]:  # fmt: skip
+    """The sizes of a stats box's text and title: most of a row, less to fit."""
     size = STATS_FIT * row
     title, tokens = size, [0.0, 0.0]
     margin = float(lookup(prim, "fMargin", MARGIN) or 0.0) * width
@@ -402,6 +409,19 @@ def _stats_pair(scene: Scene, text: str, at: tuple[float, float, float],
             paint_latex(scene, shown, scene.pixel(right, y), dict(base, align=32))
 
 
+def _stats_around(scene: Scene, prim: Any, text: str, at: tuple[float, float, float, float],
+                  base: dict[str, Any]) -> None:  # fmt: skip
+    """A line of what is round a histogram of two axes: its thirds, ruled apart and above."""
+    x1, x2, y, row = at
+    top, bottom, third = y + 0.5 * row, y - 0.5 * row, (x2 - x1) / 3
+    _outline(scene, prim, [(x1, top), (x2, top)])
+    for x in (x1 + third, x1 + 2 * third):
+        _outline(scene, prim, [(x, top), (x, bottom)])
+    for index, part in enumerate(text.rstrip("\n").split("|")[:3]):
+        place = scene.pixel(x1 + (index + 0.5) * third, y)
+        paint_latex(scene, part.replace("-", "#minus"), place, dict(base, align=22))
+
+
 def _stats_lines(prim: Primitive) -> list[Any]:
     """The lines ``TPaveStats::Paint`` paints: its ``TLatex`` ones."""
     return [line for line in prim.get("fLines") or [] if getattr(line, "classname", "") == "TLatex"]
@@ -415,22 +435,21 @@ def stats_box(scene: Scene, prim: Primitive, _option: str) -> None:
         return
     x1, y1, x2, y2 = corners
     row = (y2 - y1) / len(lines)
-    size = title = float(lookup(prim, "fTextSize", 0.0) or 0.0)
-    if not size:
-        size, title = _stats_sizes(scene, prim, lines, row, x2 - x1)
+    size, title = _stats_sizes(scene, prim, lines, row, x2 - x1)
     margin = float(lookup(prim, "fMargin", MARGIN) or 0.0) * (x2 - x1)
-    named = int(lookup(prim, "fOptStat", 0) or 0) % 10
-    y = y2 + 0.5 * row
-    for line in lines:
-        y -= row
-        text = str(line.get("fTitle", ""))
+    named = int(lookup(prim, "fOptStat", 0) or 0) % 10 != 0
+    for at, line in enumerate(lines):
+        y, text = y2 - (at + 0.5) * row, str(line.get("fTitle", ""))
         base = _stats_attributes(prim, line, size)
-        if "=" in text and named == 0:
+        if "=" in text and not named:
             _stats_pair(scene, text, (x1 + margin, x2 - margin, y), base)
-            continue
-        named = 0
-        paint_latex(scene, text, scene.pixel(0.5 * (x1 + x2), y), dict(base, align=22, size=title))
-        _outline(scene, prim, [(x1, y2 - row), (x2, y2 - row)])
+        elif "|" in text:
+            _stats_around(scene, prim, text, (x1, x2, y, row), base)
+        else:
+            named = False
+            middle = scene.pixel(0.5 * (x1 + x2), y)
+            paint_latex(scene, text, middle, dict(base, align=22, size=title))
+            _outline(scene, prim, [(x1, y2 - row), (x2, y2 - row)])
 
 
 #: How each of these classes draws; a legend's own painter is added by :mod:`.legend`.

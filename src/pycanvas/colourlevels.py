@@ -111,7 +111,7 @@ def cells_of(obj: Any, layer: Any) -> Cells:
     return Cells(obj.edges(0)[x0 : x1 + 1], obj.edges(1)[y0 : y1 + 1], values, blank, empty)
 
 
-def _ends(obj: Any, values: Values) -> tuple[float, float]:
+def extremes(obj: Any, values: Values) -> tuple[float, float]:
     """``GetMinimum`` and ``GetMaximum``: what was set, or the least and the most in a bin."""
     stored = [float(lookup(obj, name, UNSET)) for name in ("fMinimum", "fMaximum")]
     found = (float(values.min()), float(values.max())) if values.size else (0.0, 0.0)
@@ -127,22 +127,27 @@ def _told(obj: Any, count: int) -> tuple[int, tuple[float, ...]]:
     return len(levels) or count, levels if given else ()
 
 
+def log_ends(low: float, high: float) -> tuple[float, float] | None:
+    """The ends of a logarithmic scale of contents from ``low`` to ``high``, or none when nothing
+    has a logarithm: from a thousandth of the highest, or one if that is less, when the lowest
+    content is not above zero."""
+    if high <= 0:
+        return None
+    return math.log10(low if low > 0 else min(1.0, 0.001 * high)), math.log10(high)
+
+
 def levels_of(obj: Any, values: Values, log: bool, count: int = CONTOURS) -> Levels | None:
     """The levels ``values`` are shaded by, or none when a logarithmic scale cannot show them:
-    as many as ``obj`` was given, or ``count``.
-
-    ``TableInit`` gives a logarithmic scale whose lowest content is not above zero a thousandth
-    of its highest to start from, or one if that is less, and so it is here.
-    """
-    low, high = _ends(obj, values)
+    as many as ``obj`` was given, or ``count``."""
+    low, high = extremes(obj, values)
     count, user = _told(obj, count)
     if not log:
         return Levels(low, high, count, user, False)
-    if high <= 0:
+    ends = log_ends(low, high)
+    if ends is None:
         return None
-    low = low if low > 0 else min(1.0, 0.001 * high)
     told = tuple(math.log10(one) if one > 0 else 0.0 for one in user)
-    return Levels(math.log10(low), math.log10(high), count, told, True)
+    return Levels(*ends, count, told, True)
 
 
 def shades(scene: Scene, levels: Levels, ranks: Values) -> tuple[list[Any], Values]:

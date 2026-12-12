@@ -38,13 +38,14 @@ from pyhist.efficiency import Efficiency
 from pyhist.hist import Histogram
 from pymultiplot import picture
 from pymultiplot.backends.withmatplotlib import DRAWN
-from pymultiplot.model import Contour, Curve, Dots, Frame, Labels, Mesh, Picture
+from pymultiplot.model import Boxes, Contour, Curve, Dots, Frame, Labels, Mesh, Picture
 
 from . import errors as _errors
+from .boxplot import paint_box_plot
 from .colourlevels import CONTOURS, Levels, cells_of, levels_of, paint_cells
 from .contour import paint_contour_lines
 from .contourfill import paint_contour_areas, paint_contour_bands
-from .datapaint import PAINTED, paint_zone, pixels_of
+from .datapaint import PAINTED, paint_boxes, paint_zone, pixels_of
 from .latex import paint_latex
 from .legobox import paint_h3_boxes
 from .model import lookup
@@ -232,9 +233,18 @@ def _labelled(scene: Scene, layer: Labels, obj: Any) -> None:
             paint_latex(scene, text, (float(place[0]), float(place[1])), attributes)
 
 
+def _boxed_bins(scene: Scene, layer: Boxes, obj: Any) -> None:
+    """``BOX``, and the boxes of a graph's errors, which are only boxes."""
+    if isinstance(obj, Histogram) and len(obj.axes) == 2:
+        paint_box_plot(scene, layer, obj, _scale_owner(scene, obj),
+                       "BOX1" in _option_of(scene, obj))  # fmt: skip
+    else:
+        paint_boxes(scene, layer)
+
+
 #: The layers the pad paints by what they were made from, as well as by what they are.
 SCALED: tuple[tuple[type, Callable[[Scene, Any, Any], None]], ...] = (
-    (Mesh, _shaded), (Contour, _contoured), (Labels, _labelled),
+    (Mesh, _shaded), (Contour, _contoured), (Labels, _labelled), (Boxes, _boxed_bins),
 )  # fmt: skip
 
 

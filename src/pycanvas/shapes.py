@@ -293,19 +293,16 @@ def ellipse(scene: Scene, prim: Primitive, _option: str) -> None:
 
 def marker(scene: Scene, prim: Primitive, _option: str) -> None:
     """A ``TMarker``: one marker, at ``(fX, fY)``."""
-    from matplotlib.lines import Line2D
+    _marked(scene, prim, [prim.get("fX", 0.0)], [prim.get("fY", 0.0)])
 
-    scene.ax.add_artist(
-        Line2D(
-            [float(prim.get("fX", 0.0))],
-            [float(prim.get("fY", 0.0))],
-            linestyle="none",
-            transform=scene.where(prim.ndc),
-            clip_on=False,
-            zorder=scene.layer(),
-            **scene.marker(prim),
-        )
-    )
+
+def _marked(scene: Scene, prim: Primitive, xs: Any, ys: Any) -> None:
+    """``prim``'s marker at each point, see-through as far as its colour is."""
+    from .marks import draw_markers
+
+    colour = scene.colors.stroke(lookup(prim, "fMarkerColor", 1))
+    style, size = int(lookup(prim, "fMarkerStyle", 1)), float(lookup(prim, "fMarkerSize", 1.0))
+    draw_markers(scene, canvas_points(scene, xs, ys, prim.ndc), style, size, colour)
 
 
 def _points(prim: Primitive) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
@@ -364,20 +361,7 @@ def polylines(scene: Scene, prims: list[Primitive]) -> None:
 
 def polymarker(scene: Scene, prim: Primitive, _option: str) -> None:
     """A ``TPolyMarker``: a marker at each of its points."""
-    from matplotlib.lines import Line2D
-
-    xs, ys = _points(prim)
-    scene.ax.add_artist(
-        Line2D(
-            xs,
-            ys,
-            linestyle="none",
-            transform=scene.where(prim.ndc),
-            clip_on=False,
-            zorder=scene.layer(),
-            **scene.marker(prim),
-        )
-    )
+    _marked(scene, prim, *_points(prim))
 
 
 def crown(scene: Scene, prim: Primitive, _option: str) -> None:

@@ -64,7 +64,7 @@ def paint_polyline3d(scene: Any, prim: Any, _option: str) -> None:
     flat = _view(scene).project(points_of(prim))
     width = int(lookup(prim, "fLineWidth", 1) or 0)
     if len(flat) > 1 and width > 0:
-        add_line(scene, _pixels(scene, flat), scene.colors.rgb(lookup(prim, "fLineColor", 1)),
+        add_line(scene, _pixels(scene, flat), scene.colors.stroke(lookup(prim, "fLineColor", 1)),
                  width, lookup(prim, "fLineStyle", 1))  # fmt: skip
 
 
@@ -76,7 +76,7 @@ def paint_polymarker3d(scene: Any, prim: Any, _option: str) -> None:
     pixels = _pixels(scene, _view(scene).project(points_of(prim)))
     draw_markers(scene, pixels, int(lookup(prim, "fMarkerStyle", 1)),
                  float(lookup(prim, "fMarkerSize", 1.0)),
-                 scene.colors.rgb(lookup(prim, "fMarkerColor", 1)))  # fmt: skip
+                 scene.colors.stroke(lookup(prim, "fMarkerColor", 1)))  # fmt: skip
 
 
 #: The 3-D classes a pad paints, and how.

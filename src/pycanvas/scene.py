@@ -204,18 +204,6 @@ class Scene:
             return {"facecolor": color, "hatch": None, "hatchcolor": None}
         return {"facecolor": "none", "hatch": hatch, "hatchcolor": color}
 
-    def marker(self, obj: Any) -> dict[str, Any]:
-        """``TAttMarker`` as matplotlib's marker, size and colours."""
-        style = lookup(obj, "fMarkerStyle", 1)
-        shape, filled = styles.marker(style)
-        color = self.colors.rgb(lookup(obj, "fMarkerColor", 1))
-        return {
-            "marker": shape,
-            "markersize": styles.marker_size(style, lookup(obj, "fMarkerSize", 1)),
-            "markerfacecolor": color if filled else "none",
-            "markeredgecolor": color,
-        }
-
     def attributes(self, obj: Any, inherited: Any = None, **given: Any) -> dict[str, Any]:
         """``TAttText`` as :func:`~.latex.paint_latex` takes it, with ``given`` over it.
 

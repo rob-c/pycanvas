@@ -23,7 +23,9 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["PixelLine", "polyline_pixels", "segment_pixels", "thin_pixels"]
+from .zone import pen
+
+__all__ = ["PixelLine", "polyline_pixels", "segment_pixels", "straight_pixels", "thin_pixels"]
 
 #: Pixels as ``TASImage`` sets them: their columns, and their rows.
 Pixels = tuple[list[int], list[int]]
@@ -49,16 +51,17 @@ def _columns(ys: Sequence[int], left: int, thick: int) -> Pixels:
     return [left + w for _ in ys for w in range(thick)], [y for y in ys for _ in range(thick)]
 
 
-def _straight(x1: int, y1: int, x2: int, y2: int, thick: int) -> Pixels:
-    """``DrawHLine`` or ``DrawVLine``: every pixel between the ends, ``thick`` of them across."""
+def straight_pixels(x1: int, y1: int, x2: int, y2: int, thick: int, down: bool) -> Pixels:
+    """``DrawHLine``, or ``down`` ``DrawVLine``: every pixel between the ends, ``thick`` of them
+    across - and so one where the ends are the same, which no other line has."""
     half = _half(thick)
-    if y1 == y2:
+    if not down:
         return _rows(_span(x1, x2), y1 - half, thick)
     return _columns(_span(y1, y2), x1 - half, thick)
 
 
-def _bresenham(x1: int, y1: int, x2: int, y2: int, last: bool = False) -> Pixels:
-    """``DrawLineInternal``'s one-pixel line: its first pixel on, its last off unless ``last``."""
+def _bresenham(x1: int, y1: int, x2: int, y2: int) -> Pixels:
+    """``DrawLineInternal``'s one-pixel line: its first pixel on - twice - and its last off."""
     dx, dy = abs(x2 - x1), abs(y2 - y1)
     steep = dy > dx
     if steep:
@@ -67,7 +70,7 @@ def _bresenham(x1: int, y1: int, x2: int, y2: int, last: bool = False) -> Pixels
         x1, y1, x2, y2 = x2, y2, x1, y1
     step = 1 if y2 > y1 else -1
     d, xs, ys, y = 2 * dy - dx, [x1], [y1], y1
-    for x in range(x1, x2 + (1 if last else 0)):
+    for x in range(x1, x2):
         xs.append(x)
         ys.append(y)
         if d >= 0:
@@ -75,6 +78,27 @@ def _bresenham(x1: int, y1: int, x2: int, y2: int, last: bool = False) -> Pixels
             d += 2 * (dy - dx)
         else:
             d += 2 * dy
+    return (ys, xs) if steep else (xs, ys)
+
+
+def _walked(x1: int, y1: int, x2: int, y2: int) -> Pixels:
+    """libAfterImage's line (``ctx_draw_line_solid``), both its ends on, where a brush goes.
+
+    It is walked from the end that is the less far along the shorter of its two ways, and
+    steps aside only once past half a pixel: not the pixels of ``DrawLineInternal``'s.
+    """
+    dx, dy = abs(x2 - x1), abs(y2 - y1)
+    steep = dy > dx
+    if steep:
+        x1, y1, x2, y2, dx, dy = y1, x1, y2, x2, dy, dx
+    if y2 <= y1:
+        x1, y1, x2, y2 = x2, y2, x1, y1
+    step = 1 if x2 > x1 else -1
+    xs, ys = list(range(x1, x2 + step, step)), [y1]
+    d = 2 * dy - dx
+    for _ in xs[1:]:
+        ys.append(ys[-1] + (1 if d > 0 else 0))
+        d += 2 * (dy - dx) if d > 0 else 2 * dy
     return (ys, xs) if steep else (xs, ys)
 
 
@@ -86,7 +110,7 @@ def _brushed(x1: int, y1: int, x2: int, y2: int, thick: int) -> Pixels:
     """
     if (x1, y1) == (x2, y2):
         return [], []
-    xs, ys = _bresenham(x1, y1, x2, y2, last=True)
+    xs, ys = _walked(x1, y1, x2, y2)
     offsets = range(-(thick // 2), thick - thick // 2)
     return ([x + dx for x in xs for dx in offsets for _ in offsets],
             [y + dy for y in ys for _ in offsets for dy in offsets])  # fmt: skip
@@ -98,7 +122,7 @@ def segment_pixels(x1: int, y1: int, x2: int, y2: int, thick: int = 1) -> Pixels
     if x1 == x2 and y1 == y2:
         return [], []
     if x1 == x2 or y1 == y2:
-        return _straight(x1, y1, x2, y2, thick)
+        return straight_pixels(x1, y1, x2, y2, thick, down=y1 != y2)
     if thick > 1:
         return _brushed(x1, y1, x2, y2, thick)
     return _bresenham(x1, y1, x2, y2)
@@ -136,8 +160,10 @@ def _dashed_straight(x1: int, y1: int, x2: int, y2: int, thick: int,
 
 
 def _dashed_slanted(x1: int, y1: int, x2: int, y2: int, dashes: tuple[int, ...]) -> Pixels:
-    """``DrawDashZLine``: Bresenham's pixels, on and off by dashes shortened by the slope."""
-    shrink = math.cos(math.atan2(abs(y2 - y1), abs(x2 - x1)))
+    """``DrawDashZLine``: Bresenham's pixels, on and off by dashes shortened by the slope - by
+    the share of their length that goes along the longer of the line's two ways."""
+    angle = math.atan2(abs(y2 - y1), abs(x2 - x1))
+    shrink = max(math.cos(angle), math.sin(angle))
     shortened = [max(round(length * shrink), 0) for length in dashes]
     xs, ys = _bresenham(x1, y1, x2, y2)
     along = zip(xs[1:], ys[1:], _dash_states(shortened), strict=False)
@@ -152,57 +178,67 @@ def _dash_steps(angle: float, dashes: tuple[int, ...]) -> list[tuple[float, floa
             for index, (dx, dy) in enumerate(steps)]  # fmt: skip
 
 
-def _left_to_right(x1: int, y1: int, x2: int, y2: int) -> tuple[tuple[int, int], tuple[int, int]]:
-    """A line's ends, the left one first, as ``DrawDashZTLine`` walks it."""
-    return ((x1, y1), (x2, y2)) if x1 <= x2 else ((x2, y2), (x1, y1))
+def _walk_of(x1: int, y1: int, x2: int, y2: int) -> tuple[tuple[int, int], tuple[int, int]]:
+    """A line's ends as ``DrawDashZTLine`` walks it: from its left one - or, where it is
+    steeper than it is long, from its top one."""
+    steep = abs(y2 - y1) > abs(x2 - x1)
+    backwards = y1 > y2 if steep else x1 > x2
+    return ((x2, y2), (x1, y1)) if backwards else ((x1, y1), (x2, y2))
 
 
-def _short_of(fx: float, fy: float, end: tuple[int, int], sign: int) -> bool:
-    """Whether ``DrawDashZTLine``'s walk is still short of the line's end, across and up or down."""
-    return fx < end[0] and (fy < end[1] if sign > 0 else fy > end[1])
+def _short_of(at: list[float], end: tuple[int, int], signs: tuple[int, int]) -> bool:
+    """Whether ``DrawDashZTLine``'s walk is still short of the line's end, across and down."""
+    return all((far - near) * sign > 0 for near, far, sign in zip(at, end, signs, strict=True))
 
 
 def _dashed_thick(x1: int, y1: int, x2: int, y2: int, thick: int,
-                  dashes: tuple[int, ...]) -> Pixels:  # fmt: skip
-    """``DrawDashZTLine``: wide dashes stamped along the slope, a step at a time."""
+                  dashes: tuple[int, ...], height: float) -> Pixels:  # fmt: skip
+    """``DrawDashZTLine``: wide dashes stamped along the slope, a step at a time.
+
+    A dash straight down the picture is left out where it is further across than the picture
+    is high: ``asim_line_to`` compares the one with the other to see whether it is in it.
+    """
     steps = _dash_steps(math.atan2(abs(y2 - y1), abs(x2 - x1)), dashes)
-    (x, y), end = _left_to_right(x1, y1, x2, y2)
-    sign = 1 if end[1] > y else -1
-    fx, fy, x0, y0 = float(x), float(y), float(x), float(y)
+    start, end = _walk_of(x1, y1, x2, y2)
+    signs = (1 if end[0] > start[0] else -1, 1 if end[1] > start[1] else -1)
+    at, left = [float(start[0]), float(start[1])], (float(start[0]), float(start[1]))
     xs: list[int] = []
     ys: list[int] = []
     dash = 0
-    while _short_of(fx, fy, end, sign):
-        fx, fy = fx + steps[dash][0], fy + sign * steps[dash][1]
+    while _short_of(at, end, signs):
+        at = [near + sign * step for near, sign, step in zip(at, signs, steps[dash], strict=True)]
         if dash % 2 == 0:
-            more = _brushed(round(x0), round(y0), round(fx), round(fy), thick)
+            a, b, c, d = (round(value) for value in (*left, *at))
+            more = _brushed(a, b, c, d, thick) if a != c or a < height else ([], [])
             xs, ys = xs + more[0], ys + more[1]
         else:
-            x0, y0 = fx, fy
+            left = at[0], at[1]
         dash = (dash + 1) % len(dashes)
     return xs, ys
 
 
 def dashed_pixels(x1: int, y1: int, x2: int, y2: int, thick: int,
-                  dashes: tuple[int, ...]) -> Pixels:  # fmt: skip
-    """``DrawDashLine``: one dashed segment, as straight, thin or thick."""
+                  dashes: tuple[int, ...], height: float = math.inf) -> Pixels:  # fmt: skip
+    """``DrawDashLine``: one dashed segment, as straight, thin or thick, of a picture so high."""
     thick = max(int(thick), 1)
     if x1 == x2 or y1 == y2:
         return _dashed_straight(x1, y1, x2, y2, thick, dashes)
     if thick < 2:
         return _dashed_slanted(x1, y1, x2, y2, dashes)
-    return _dashed_thick(x1, y1, x2, y2, thick, dashes)
+    return _dashed_thick(x1, y1, x2, y2, thick, dashes, height)
 
 
 def polyline_pixels(points: np.ndarray[Any, Any], thick: int = 1,
-                    dashes: tuple[int, ...] = ()) -> np.ndarray[Any, Any]:  # fmt: skip
-    """Every pixel of a line through whole-pixel ``points``, each segment as ROOT draws one."""
+                    dashes: tuple[int, ...] = (),
+                    height: float = math.inf) -> np.ndarray[Any, Any]:  # fmt: skip
+    """Every pixel of a line through whole-pixel ``points``, each segment as ROOT draws one in
+    a picture ``height`` pixels high."""
     xs: list[int] = []
     ys: list[int] = []
     whole = np.asarray(points, dtype=np.int64)
     for (x1, y1), (x2, y2) in zip(whole[:-1].tolist(), whole[1:].tolist(), strict=False):
         if dashes and len(dashes) % 2 == 0:
-            more = dashed_pixels(x1, y1, x2, y2, thick, dashes)
+            more = dashed_pixels(x1, y1, x2, y2, thick, dashes, height)
         else:
             more = segment_pixels(x1, y1, x2, y2, thick)
         xs += more[0]
@@ -298,8 +334,11 @@ def root_dashes(style: Any) -> tuple[int, ...]:
 
 def add_line(scene: Any, points: Any, color: Any, thick: Any = 1, style: Any = 1,
              clip: Any = None, many: bool = False) -> PixelLine:  # fmt: skip
-    """A :class:`PixelLine` through canvas ``points`` (or, ``many``, each of a list), on top."""
-    line = PixelLine(scene, points, color, int(thick), root_dashes(style), clip, many)
+    """A :class:`PixelLine` through canvas ``points`` (or, ``many``, each of a list), on top.
+
+    ``thick`` is ROOT's ``fLineWidth``, whose hundreds are an exclusion graph's shaded side.
+    """
+    line = PixelLine(scene, points, color, pen(thick), root_dashes(style), clip, many)
     line.set_zorder(scene.layer())
     scene.ax.add_artist(line)
     line.set_clip_on(False)
@@ -382,7 +421,8 @@ class PixelLine(_artist_base()):  # type: ignore[misc]
         if self.thick == 1 and not self.dashes:
             found = thin_pixels(self.lines)
         else:
-            parts = [polyline_pixels(line, self.thick, self.dashes) for line in self.lines]
+            parts = [polyline_pixels(line, self.thick, self.dashes, self.canvas_size[1])
+                     for line in self.lines]  # fmt: skip
             owners = [np.full((len(part), 1), at) for at, part in enumerate(parts)]
             found = np.column_stack([np.concatenate(owners), np.concatenate(parts)]) if parts \
                 else np.zeros((0, 3), dtype=np.int64)

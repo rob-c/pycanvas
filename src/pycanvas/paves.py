@@ -69,7 +69,7 @@ def _outline(scene: Scene, prim: Any, points: list[tuple[float, float]]) -> None
 
     width = int(lookup(prim, "fLineWidth", 1) or 0)
     if width > 0:
-        color = scene.colors.rgb(lookup(prim, "fLineColor", 1))
+        color = scene.colors.stroke(lookup(prim, "fLineColor", 1))
         pixels = [scene.pixel(u, v) for u, v in points]
         add_line(scene, pixels, color, width, lookup(prim, "fLineStyle", 1))
 

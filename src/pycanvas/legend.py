@@ -166,7 +166,7 @@ def _segments(rows: _Rows, style: Any, segments: list[Segment]) -> None:
 
     scene = rows.scene
     width = int(lookup(style, "fLineWidth", 1) or 0)
-    color = scene.colors.rgb(lookup(style, "fLineColor", 1))
+    color = scene.colors.stroke(lookup(style, "fLineColor", 1))
     dashes = lookup(style, "fLineStyle", 1)
     for a, b, c, d in segments if width > 0 else []:
         add_line(scene, [scene.pixel(a, b), scene.pixel(c, d)], color, width, dashes)
@@ -208,7 +208,7 @@ def _symbol(rows: _Rows, entry: Any, centre: tuple[float, float]) -> None:
     if "p" in option:
         style = int(lookup(source, "fMarkerStyle", 1) or 1)
         size = float(lookup(source, "fMarkerSize", 1) or 1)
-        color = rows.scene.colors.rgb(lookup(source, "fMarkerColor", 1))
+        color = rows.scene.colors.stroke(lookup(source, "fMarkerColor", 1))
         draw_markers(rows.scene, [rows.scene.pixel(x, y)], style, size, color)
 
 

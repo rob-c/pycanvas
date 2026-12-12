@@ -96,7 +96,8 @@ def _background(scene: Scene) -> None:
     face = scene.colors.rgb(pad.get("fFillColor", 0))
     if fills:
         backdrop = Rectangle((0, 0), 1, 1, transform=scene.ndc, clip_on=False, zorder=-100,
-                             facecolor=(*face, alpha), edgecolor="none")  # fmt: skip
+                             facecolor=scene.colors.rgba(pad.get("fFillColor", 0), alpha),
+                             edgecolor="none")  # fmt: skip
         scene.ax.add_artist(backdrop)
         shade(scene, backdrop, pad.get("fFillColor", 0))
     mode, size = int(pad.get("fBorderMode", 0)), int(pad.get("fBorderSize", 0))

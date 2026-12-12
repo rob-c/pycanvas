@@ -27,6 +27,7 @@ from pyfit.scatterplot import ScatterPlot
 from pyfit.stacks import MultiGraph, Stack
 from pyhist.efficiency import Efficiency
 from pyhist.hist import Histogram
+from pyhist.profile import Profile
 
 from . import errors as _errors
 from .model import Pad, lookup
@@ -94,7 +95,7 @@ def _ends(h: Any, axis: int) -> tuple[float, float]:
 def _histogram_extent(h: Histogram, option: str, log: bool) -> Extent:
     """A histogram's frame: its axes' ranges, and in one dimension the bins' heights round them.
 
-    Error bars, drawn or implied by weights, reach the frame too, as
+    Error bars, drawn or implied by weights or by being a profile, reach the frame too, as
     ``THistPainter`` counts them - but not for a histogram drawn ``HIST``,
     which draws none.
     """
@@ -105,7 +106,8 @@ def _histogram_extent(h: Histogram, option: str, log: bool) -> Extent:
     first, last = shown_bins(h)
     values, errors = h.values()[first:last], h.errors()[first:last]
     words = histogram_option(option)
-    if words & ERRORS or (h.weighted and "HIST" not in words):
+    barred = h.weighted or isinstance(h, Profile)
+    if words & ERRORS or (barred and "HIST" not in words):
         values = np.concatenate([values - errors, values + errors])
     low, high = _height(values, _limit(h, "fMinimum", UNSET), _limit(h, "fMaximum", UNSET), log)
     return xlow, low, xhigh, high
@@ -333,7 +335,13 @@ def _function_bins(f: Function, log: bool) -> Values:
 
 
 def _function_extent(f: Function, pad: Pad) -> Extent:
-    """A function's frame: its range, and the heights it reaches, sampled as ``TF1`` draws it."""
+    """A function's frame: its range, and the heights it reaches, sampled as ``TF1`` draws it.
+
+    A function of two variables has both its ranges, for what it reaches is in colours.
+    """
+    if f.dimensions == 2:
+        (x0, x1), (y0, y1) = f.range
+        return float(x0), float(y0), float(x1), float(y1)
     if f.dimensions != 1:
         return 0.0, 0.0, 1.0, 1.0  # it is not drawn, and says so when it is not
     values = _function_bins(f, pad.logx)

@@ -94,16 +94,16 @@ def _fill(scene: Scene, pixels: np.ndarray[Any, Any], look: Look) -> None:
 
 
 def _outline(scene: Scene, layer: Steps) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
-    """``PaintGrapHist``'s ``H``: the steps, with drops to the baseline only inside the frame."""
+    """``PaintGrapHist``'s H: the steps, dropped to the baseline at an end that is shown."""
     (xmin, xmax), (ymin, ymax) = scene.ax.get_xlim(), scene.ax.get_ylim()
     base = min(max(0.0, ymin), ymax) if layer.baseline is None else float(np.min(layer.baseline))
     edges = np.asarray(layer.edges, float)
     values = np.maximum(np.asarray(layer.values, float), ymin)
     xs = np.repeat(edges, 2)[1:-1]
     ys = np.repeat(values, 2)
-    if edges[0] > xmin:
+    if edges[0] >= xmin:
         xs, ys = np.concatenate([[edges[0]], xs]), np.concatenate([[base], ys])
-    if edges[-1] < xmax:
+    if edges[-1] <= xmax:
         xs, ys = np.concatenate([xs, [edges[-1]]]), np.concatenate([ys, [base]])
     return xs, ys
 

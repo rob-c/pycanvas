@@ -279,10 +279,11 @@ def extent(text: str, code: int, em: int) -> Extent:
         previous = index
         glyph = font.load_glyph(index, no_hinting)
         xmin, ymin, xmax, ymax = glyph.bbox
+        at = pen if xmax > xmin else 0  # a blank has no outline to move: its box is the origin
         box = [
-            min(box[0], _floor(pen + xmin)),
+            min(box[0], _floor(at + xmin)),
             min(box[1], _floor(ymin)),
-            max(box[2], _ceil(pen + xmax)),
+            max(box[2], _ceil(at + xmax)),
             max(box[3], _ceil(ymax)),
         ]
         pen += int(glyph.horiAdvance)

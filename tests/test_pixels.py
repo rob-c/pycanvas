@@ -20,6 +20,8 @@ from matplotlib.image import imread
 
 from pycanvas import stamps
 from pycanvas.colors import Colors
+from pycanvas.datapaint import _outline
+from pycanvas.fonts import extent
 from pycanvas.marks import base_style, line_width, marker_path, marker_stamp
 from pycanvas.marks import draw_markers as draw
 from pycanvas.raster import add_line
@@ -117,3 +119,22 @@ def test_a_marker_too_small_for_its_shape_is_still_a_pixel_where_root_sets_one()
     picture = np.full((2, 2, 4), 255, dtype=np.uint8)
     stamps.blend(picture, np.zeros((1, 2), dtype=int), marker_stamp(20, 0.1), (0, 0, 0, 1.0))
     assert (picture == 255).all()
+
+
+def test_blanks_after_a_text_are_as_wide_as_each_is_and_are_counted_once():
+    """ROOT's ``GetXsize`` adds each one's advance; their glyphs, which have no outline, reach
+    nowhere."""
+    bare, one, three = (extent(text, 42, 18).width for text in ("Mean", "Mean ", "Mean   "))
+    assert three - bare == 3 * (one - bare) > 0
+    assert extent(" Mean", 42, 18).width > bare
+
+
+@pytest.mark.parametrize(("ends", "first", "last"), [
+    ((0.0, 3.0), (0.0, 0.0), (3.0, 0.0)),
+    ((1.0, 2.0), (0.0, 1.0), (3.0, 2.0)),
+])  # fmt: skip
+def test_an_outline_drops_to_the_baseline_at_an_end_that_is_shown(ends, first, last):
+    axes = SimpleNamespace(get_xlim=lambda: ends, get_ylim=lambda: (0.0, 5.0))
+    layer = SimpleNamespace(edges=[0.0, 1.0, 2.0, 3.0], values=[1.0, 4.0, 2.0], baseline=None)
+    xs, ys = _outline(SimpleNamespace(ax=axes), layer)
+    assert (xs[0], ys[0]) == first and (xs[-1], ys[-1]) == last

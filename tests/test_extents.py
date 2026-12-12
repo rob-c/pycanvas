@@ -17,6 +17,7 @@ from pyfit.function import Function
 from pyfit.graph import Graph
 from pyfit.stacks import MultiGraph, Stack
 from pyhist.hist import Histogram
+from pyhist.profile import Profile
 
 from pycanvas.extents import extent
 
@@ -138,3 +139,16 @@ def test_a_function_on_a_log_axis_is_looked_at_decade_by_decade():
     first, last = edges[:2].mean(), edges[-2:].mean()
     floor = max(first - 0.05 * (last - first), 0.0)
     assert (low, high) == pytest.approx((floor, last + 0.05 * (last - floor)))
+
+
+def test_a_profile_is_framed_with_its_error_bars_unless_it_is_drawn_without_them():
+    """As ROOT 6.40.04's ``GetUymin`` and ``GetUymax`` are of the same profile."""
+    profile = Profile.book("p", (2, 0.0, 2.0))
+    profile.fill(np.array([0.5, 1.5, 1.5]), np.array([1.0, 2.0, 3.0]))
+    assert extent(profile, "", _pad(0)) == pytest.approx((0, 0.90732233047, 2, 2.9508649436))
+    assert extent(profile, "hist", _pad(0)) == pytest.approx((0, 0.925, 2, 2.57875))
+
+
+def test_a_function_of_two_variables_is_framed_by_both_its_ranges():
+    f = Function("f", "x*y", range=[(0.5, 3.0), (1.0, 2.0)])
+    assert extent(f, "col", _pad(0)) == (0.5, 1.0, 3.0, 2.0)

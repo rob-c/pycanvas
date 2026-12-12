@@ -68,6 +68,7 @@ def polyline(scene: Scene, pixels: np.ndarray[Any, Any], look: Look, clip: bool 
 
 def _fill(scene: Scene, pixels: np.ndarray[Any, Any], look: Look) -> None:
     """A filled area through ``pixels``, clipped to the frame, hatched as its fill style says."""
+    from matplotlib.colors import to_rgba
     from matplotlib.patches import Polygon
 
     fills, hatch, alpha = styles.fill(look.fill_style or SOLID)
@@ -76,7 +77,7 @@ def _fill(scene: Scene, pixels: np.ndarray[Any, Any], look: Look) -> None:
     face = look.fill if hatch is None else "none"
     polygon = Polygon(np.rint(pixels), closed=True, transform=scene.display,
                       zorder=scene.layer(), facecolor=face, edgecolor="none", linewidth=0.0,
-                      alpha=look.alpha * alpha)  # fmt: skip
+                      alpha=look.alpha * alpha * to_rgba(look.fill)[3])  # fmt: skip
     if hatch is not None:
         polygon.set_hatch(hatch)
         polygon.set_edgecolor(look.fill)

@@ -65,19 +65,20 @@ class Colors:
         return (level, level, level)
 
     def rgba(self, index: Any, alpha: float = 1.0) -> tuple[float, float, float, float]:
-        """The colour of ``index`` with an opacity, as matplotlib takes one."""
+        """The colour of ``index`` with an opacity, as matplotlib takes one - on top of the one
+        ``TColor::SetAlpha`` gave the colour itself."""
         red, green, blue = self.rgb(index)
-        return (red, green, blue, alpha)
+        return (red, green, blue, alpha * self.alphas.get(int(index), 1.0))
 
     def stroke(self, index: Any) -> tuple[float, ...]:
         """What a line of colour ``index`` is drawn in: the colour, see-through as far as
         ``TColor::SetAlpha`` made it - each line laid over what is under it."""
-        alpha = self.alphas.get(int(index), 1.0)
-        return self.rgb(index) if alpha == 1.0 else self.rgba(index, alpha)
+        return self.rgb(index) if self.alphas.get(int(index), 1.0) == 1.0 else self.rgba(index)
 
     def hexed(self, index: Any) -> str:
-        """The colour of ``index`` as ``"#rrggbb"``, which every drawing library takes."""
-        return "#" + "".join(f"{round(channel * 255):02x}" for channel in self.rgb(index))
+        """The colour of ``index`` as ``"#rrggbb"``, which every drawing library takes - and
+        ``"#rrggbbaa"`` for one that lets what is under it through."""
+        return "#" + "".join(f"{round(channel * 255):02x}" for channel in self.stroke(index))
 
     def colormap(self) -> Any:
         """The palette a colour plot is drawn in: the saved one, or ROOT's ``kBird``."""

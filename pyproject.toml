@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pycanvas"
-version = "1.1.0"
+version = "1.1.1"
 description = "Pure-Python 2-D/3-D scientific canvas compositor, TLatex maths parser, font metrics, and painter"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,12 +21,12 @@ classifiers = [
 ]
 dependencies = [
     "numpy>=1.22",
-    "pymaths @ git+https://github.com/rob-c/pymaths@v2.1.0",
+    "pymaths @ git+https://github.com/rob-c/pymaths@v2.1.1",
     "pygeom @ git+https://github.com/rob-c/pygeom@v1.1.0",
     "pyrootfile @ git+https://github.com/rob-c/pyrootfile@v2.1.0",
-    "pyhist @ git+https://github.com/rob-c/pyhist@v2.1.0",
-    "pyfit @ git+https://github.com/rob-c/pyfit@v1.1.0",
-    "pymultiplot @ git+https://github.com/rob-c/pymultiplot@v1.0.1",
+    "pyhist @ git+https://github.com/rob-c/pyhist@v2.1.1",
+    "pyfit @ git+https://github.com/rob-c/pyfit@v1.1.1",
+    "pymultiplot @ git+https://github.com/rob-c/pymultiplot@v1.0.2",
 ]
 
 [project.optional-dependencies]

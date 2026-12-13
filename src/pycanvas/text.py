@@ -64,11 +64,17 @@ def pixel_size(scene: Scene, size: float, font: int) -> float:
     return float(size) * min(scene.whole)
 
 
-def _alignment(extent: fonts.Extent, align: int, angle: float) -> tuple[int, int]:
-    """``TASImage::DrawText``'s ``ftal``: how far the string moves for its alignment, turned."""
+#: How far above its baseline a web page takes the middle of a text to be, in ems: half the
+#: height of an ``x``, whatever letters the text has.
+MIDDLE = 0.26
+
+
+def _alignment(extent: fonts.Extent, align: int, angle: float, middle: int) -> tuple[int, int]:
+    """``TASImage::DrawText``'s ``ftal``: how far the string moves for its alignment, turned;
+    the string's ``middle`` is so far above its baseline."""
     across, up = divmod(int(align), 10)
     ax = {2: extent.advance // 2, 3: extent.advance}.get(across, 0)
-    ay = {2: extent.top // 2, 3: extent.top}.get(up, 0)
+    ay = {2: middle, 3: extent.top}.get(up, 0)
     turn = math.radians(angle)
     cos, sin = math.cos(turn), math.sin(turn)
     return int(cos * ax - sin * ay) >> 6, int(sin * ax + cos * ay) >> 6
@@ -92,7 +98,9 @@ def glyphs(
     shown = fonts.known(int(font), symbol_text(text, font))
     if em <= 0 or not shown.strip():
         return None
-    across, up = _alignment(fonts.extent(shown, int(font), em), align, angle)
+    extent = fonts.extent(shown, int(font), em)
+    middle = round(64 * MIDDLE * em) if scene.paged else extent.top // 2
+    across, up = _alignment(extent, align, angle, middle)
     x, y = nint(at[0]) - across, nint(at[1]) + up
     if len(shown) == 1 and unicodedata.combining(shown):
         return _mark(scene, shown, (x, y), int(font), em, color, angle)

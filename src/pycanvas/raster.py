@@ -391,6 +391,9 @@ class PixelLine(_artist_base()):  # type: ignore[misc]
     them: one polyline, or with ``many`` a list of them; ``clip`` is the box
     of pixels, inclusive, that is drawn in. Vector output strokes the same
     lines ``thick`` pixels wide.
+
+    The scene of a web page strokes them in a raster too, smoothed and along
+    the edges between pixels: a level one is two rows of pixels, half as dark.
     """
 
     def __init__(self, scene: Any, points: Any, color: Any, thick: int = 1,
@@ -406,6 +409,7 @@ class PixelLine(_artist_base()):  # type: ignore[misc]
         self.pixel_clip = clip
         self.canvas_size = scene.canvas
         self.to_figure = scene.display
+        self.penned = scene.paged
 
     @property
     def points(self) -> np.ndarray[Any, Any]:
@@ -458,10 +462,10 @@ class PixelLine(_artist_base()):  # type: ignore[misc]
             return
         from matplotlib.backends.backend_agg import RendererAgg
 
-        if isinstance(renderer, RendererAgg):
+        if isinstance(renderer, RendererAgg) and not self.penned:
             self._draw_pixels(renderer)
         else:
-            self._draw_stroke(renderer)
+            self._draw_stroke(renderer, 0.0 if self.penned else 0.5)
 
     def _draw_pixels(self, renderer: Any) -> None:
         """The pixels filled as rectangles, unantialiased, so no pixel is shaded but a set one."""
@@ -479,15 +483,16 @@ class PixelLine(_artist_base()):  # type: ignore[misc]
             renderer.draw_path(gc, path, IdentityTransform(), colour)
             gc.restore()
 
-    def _draw_stroke(self, renderer: Any) -> None:
-        """The lines stroked through the middles of their pixels, as wide and dashed as ROOT's."""
+    def _draw_stroke(self, renderer: Any, middle: float) -> None:
+        """The lines stroked as wide and dashed as ROOT's, ``middle`` of the way into a pixel."""
         from matplotlib.path import Path
 
         gc = renderer.new_gc()
         gc.set_foreground(self.color)
         gc.set_linewidth(0.72 * self.thick)
+        gc.set_snap(False if self.penned else None)
         if self.dashes:
             gc.set_dashes(0, [0.72 * length for length in self.dashes])
         for line in self.lines:
-            renderer.draw_path(gc, Path(line.astype(float) + 0.5), self.to_figure, None)
+            renderer.draw_path(gc, Path(line.astype(float) + middle), self.to_figure, None)
         gc.restore()

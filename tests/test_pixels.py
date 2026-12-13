@@ -140,3 +140,33 @@ def test_an_outline_drops_to_the_baseline_at_an_end_inside_the_frame(ends, first
     layer = SimpleNamespace(edges=[0.0, 1.0, 2.0, 3.0], values=[1.0, 4.0, 2.0], baseline=None)
     xs, ys = _outline(SimpleNamespace(ax=axes), layer)
     assert (xs[0], ys[0]) == first and (xs[-1], ys[-1]) == last
+
+
+def test_a_web_pages_level_line_is_two_rows_of_pixels_half_as_dark():
+    """ROOT 7's page draws along the edge between two rows, where a picture fills one."""
+    for paged, rows in ((False, [255, 0, 255]), (True, [128, 128, 255])):
+        scene = _scene(60, 40)
+        scene.paged = paged
+        add_line(scene, [(10, 20), (50, 20)], "black", 1, 1)
+        assert np.abs(_shown(scene)[19:22, 30, 0] - rows).max() <= 1
+    scene = _scene(60, 40)
+    scene.paged = True
+    add_line(scene, [(10, 20), (50, 20)], "black", 1, 2)
+    assert 0 < (_shown(scene)[20, 10:50, 0] < 200).sum() < 40  # dashed as it is in a picture
+
+
+@pytest.mark.parametrize("font", [42, 41])
+def test_a_web_page_centres_a_text_on_half_the_height_of_an_x(font):
+    """A formula and a string alike: 0.26 of the size under the point, whatever the letters."""
+    from pycanvas.latex import paint_latex
+
+    low = {}
+    for paged in (False, True):
+        scene = _scene(200, 100)
+        scene.paged = paged
+        paint_latex(scene, "8000", (100, 50),
+                    {"font": font, "size": 0.4, "color": 1, "align": 22, "angle": 0.0})  # fmt: skip
+        dark = np.where((_shown(scene)[:, :, 0] < 128).any(axis=1))[0]
+        low[paged] = int(dark[-1])
+    assert low[True] == pytest.approx(50 + 0.26 * 37, abs=1.0)
+    assert low[False] >= low[True] + 2

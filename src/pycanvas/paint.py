@@ -168,6 +168,7 @@ def _paint_pad(
     """One pad, and every pad inside it."""
     box = _placed(parent, pad)
     scene = Scene(figure, pad, box, colors, (canvas.width, canvas.height), skipped)
+    scene.paged = bool(pad.members.get("paged", False))
     open_axes(scene)
     _background(scene)
     for obj, option in _gathered(pad.primitives):

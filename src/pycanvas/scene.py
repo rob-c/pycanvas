@@ -53,6 +53,7 @@ class Scene:
         "view3d",
         "shading",
         "frame_depth",
+        "paged",
     )
 
     def __init__(
@@ -80,6 +81,10 @@ class Scene:
         self.whole = (round(self.pixels[0]), round(self.pixels[1]))
         #: The classes met that this does not draw, for the warning at the end.
         self.skipped = skipped
+        #: Whether the pad is drawn as a web page shows it - ROOT 7's, by JSROOT - and not as
+        #: ROOT itself puts it in a picture: its lines are smooth, and its text stands on the
+        #: font's own middle.
+        self.paged = False
         #: What drew the frame and its axes - the first histogram, or a graph drawn "A".
         self.owner: tuple[Any, str] | None = None
         self.ax: Any = None

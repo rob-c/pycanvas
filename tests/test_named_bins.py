@@ -18,6 +18,7 @@ from pycanvas import Canvas
 from pycanvas.axis import Axis, paint_axis
 from pycanvas.axisnames import names_of
 from pycanvas.data import _texts
+from pycanvas.fonts import face
 
 DATA = Path(__file__).parent / "data"
 WIDE, HIGH = 320, 240
@@ -94,6 +95,12 @@ def _ink(picture: np.ndarray) -> np.ndarray:
     return picture.min(axis=2) < 160
 
 
+#: How many pixels may be apart, by the face letters are drawn in: ROOT's pictures are in
+#: Helvetica, and Liberation Sans has its widths but not quite its outlines, which leaves as
+#: many as four edges of a whole picture's letters the other side of what is ink.
+STRAY = {"Helvetica.ttc": 1, "LiberationSans-Regular.ttf": 4}
+
+
 def _beside(ink: np.ndarray) -> np.ndarray:
     """The pixels inked and the eight round each."""
     wide = np.pad(ink, 1)
@@ -105,10 +112,13 @@ def _beside(ink: np.ndarray) -> np.ndarray:
 def test_names_numbers_and_titles_are_where_root_writes_them(name: str, tmp_path: Path) -> None:
     """Each letter is within a pixel of ROOT's: what differs is how FreeType smooths it, which
     can leave one edge of a letter on the other side of what counts here as ink."""
+    stray = STRAY.get(Path(face(42)).name)
+    if stray is None:
+        pytest.skip("no face with Helvetica's widths is installed, to draw ROOT's letters in")
     here, root = _ink(_drawn(name, tmp_path)), _ink(_roots(name))
     assert here.sum() > 1000
-    assert (here & ~_beside(root)).sum() <= 1
-    assert (root & ~_beside(here)).sum() <= 1
+    assert (here & ~_beside(root)).sum() <= stray
+    assert (root & ~_beside(here)).sum() <= stray
 
 
 def _upright(**given: object) -> Axis:

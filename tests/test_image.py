@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 from matplotlib.image import imread
 
+from pycanvas.fonts import face
 from pycanvas.model import Canvas, Pad, Primitive
 from pycanvas.palette import colorize
 from pycanvas.picture import colour_named, read, scaled
@@ -90,7 +91,8 @@ def test_each_picture_has_roots_pixels_at_roots_place(tmp_path: Path) -> None:
         # picture and the palette are to its left, the next pad's after its last label
         start, edge = {8: (0, 148), 9: (2, 138)}.get(at, (0, int(wide)))
         assert (at, pad[:, start:edge].sum()) == (at, 0)
-        assert pad[:, edge:].sum() < 300
+        # and where Helvetica is not installed its outlines are another face's
+        assert pad[:, edge:].sum() < (300 if Path(face(42)).name == "Helvetica.ttc" else 400)
 
 
 def test_a_picture_with_no_pixels_draws_nothing_and_a_small_pad_is_reported(tmp_path: Path) -> None:

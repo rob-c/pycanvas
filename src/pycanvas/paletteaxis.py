@@ -18,7 +18,7 @@ import numpy as np
 from .axis import Axis, paint_axis
 from .boxes import add_boxes
 from .colourlevels import Levels, shades
-from .dressing import axis_of, draw_painted
+from .dressing import axis_of, draw_painted, text_width
 from .latex import paint_latex
 from .model import lookup
 from .raster import add_line
@@ -130,7 +130,7 @@ def _graduated(scene: Scene, corners: Corners, scale: Levels, zaxis: Any) -> Non
         px, py = scene.pixel(u, v)
         return nint(px), nint(py)
 
-    draw_painted(scene, paint_axis(axis, pixel), axis)
+    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)
 
 
 def _justified(scene: Scene, corners: Corners, levels: Levels,

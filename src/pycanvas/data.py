@@ -235,9 +235,18 @@ def _labelled(scene: Scene, layer: Labels, obj: Any) -> None:
     (xmin, xmax), (ymin, ymax) = scene.ax.get_xlim(), scene.ax.get_ylim()
     places = pixels_of(scene, layer.x, layer.y)
     places[:, 1] -= (TEXT_LIFT if flat else 0.0) * scene.pixels[1]
-    for x, y, place, text in zip(layer.x, layer.y, places, layer.texts, strict=True):
+    for x, y, place, text in zip(layer.x, layer.y, places, _texts(scene, layer), strict=True):
         if xmin <= x <= xmax and ymin <= y <= ymax:
             paint_latex(scene, text, (float(place[0]), float(place[1])), attributes)
+
+
+def _texts(scene: Scene, layer: Labels) -> tuple[str, ...]:
+    """The numbers as ``gStyle``'s ``fPaintTextFormat`` writes them, which a live pad brings
+    with it as it does its style's number of contours; as they come, where it brings none."""
+    form = scene.pad.get("fPaintTextFormat")
+    if form is None or not layer.values:
+        return layer.texts
+    return tuple(f"%{form}" % value for value in layer.values)
 
 
 #: The layers the pad paints by what they were made from, as well as by what they are.

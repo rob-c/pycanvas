@@ -19,7 +19,8 @@ This works out what ROOT draws, as :class:`Painted` segments and labels;
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
 from .limits import optimize
@@ -60,10 +61,18 @@ class Axis:
     bits: frozenset[str] = frozenset()
     #: The pad's size in pixels, and ``gPad->GetWw() * GetWNDC()``.
     pad: tuple[float, float] = (1.0, 1.0)
+    #: The names of the bins the axis is of, if it has any - each bin's, the unnamed ones' empty -
+    #: with its middle as a fraction of the axis's length, and how ``LabelsOption`` turns them.
+    bins: tuple[tuple[str, float], ...] = ()
+    turned: str = ""
     #: ``TGaxis::ChangeLabel``'s changes: each ``(number, angle, size, align, color, font,
     #: text)``, the number counted from one - or back from the last label, if negative - and
     #: each attribute left as it is where it is negative, or the text where it is empty.
     changed: tuple[tuple[Any, ...], ...] = ()
+
+
+#: How wide a text is, as a fraction of the pad, at a size and in a font.
+Width = Callable[[str, float, int], float]
 
 
 class Label(NamedTuple):
@@ -710,6 +719,42 @@ def _multiples(axis: Axis, geo: _Geometry, decades: _Decades, decade: int, lengt
     return True
 
 
+# -- the names of bins -------------------------------------------------------------------------
+
+#: How ``LabelsOption``'s letters turn the names under an axis, the last that is said winning.
+TURNS = {"h": 0.0, "v": 90.0, "u": 20.0, "d": -20.0}
+#: How many of the names an axis has before they stand on end.
+CROWDED = 50
+
+
+def _bin_angle(axis: Axis, size: float, width: Width) -> float:
+    """How the names under an axis lie: flat, aslant if any is wider than its bin, on end if
+    they are many, or as they were told to."""
+    angle, room = 0.0, (axis.x1 - axis.x0) / len(axis.bins)
+    if any(width(name, size, axis.label_font) >= room for name, _ in axis.bins):
+        angle = -20.0
+    if len(axis.bins) > CROWDED:
+        angle = 90.0
+    return next((turn for letter, turn in reversed(TURNS.items()) if letter in axis.turned), angle)
+
+
+def _bin_labels(axis: Axis, width: Width) -> list[Label]:
+    """Each bin's name at its middle, smaller than numbers are, and off the axis by three of
+    its label offsets of the frame across it."""
+    size = axis.label_size * (1.0 if axis.label_font % 10 == 3 else 0.66666)
+    off = 3.0 * axis.label_offset * axis.grid_length
+    style = axis.label_font, size, axis.label_color
+    if axis.x0 == axis.x1:  # the far axis's names are to its right
+        align, across = (12, axis.x0 + off) if "L" in axis.chopt else (32, axis.x0 - off)
+        length = axis.y1 - axis.y0
+        return [Label(name, across, axis.y0 + at * length, align, 0.0, *style)
+                for name, at in axis.bins]  # fmt: skip
+    angle, above = _bin_angle(axis, size, width), "-" in axis.chopt
+    align = {0.0: 21 if above else 23, -20.0: 12}.get(angle, 32)
+    up, length = axis.y0 + (off if above else -off), axis.x1 - axis.x0
+    return [Label(name, axis.x0 + at * length, up, align, angle, *style) for name, at in axis.bins]
+
+
 # -- the title ---------------------------------------------------------------------------------
 
 
@@ -733,12 +778,24 @@ def _title_turn(axis: Axis, geo: _Geometry, centre: bool) -> tuple[int, float]:
     return (22 if centre else (32 if forward else 12)), geo.phil
 
 
-def _title(axis: Axis, geo: _Geometry, out: Painted) -> None:
-    """The axis's title, beyond its labels, at its far end or its middle, turned along it."""
+def _title_across(axis: Axis, geo: _Geometry, out: Painted, width: Width) -> float:
+    """How far off the axis its title is: so many times its height and, without an offset, an
+    upright axis's clear of the widest of its labels."""
     height = _title_height(axis)
-    offset = axis.title_offset or 1.0
-    widen = 1.6 if axis.x1 == axis.x0 or axis.y1 == axis.y0 else 1.3
-    across = geo.lside * widen * height * offset
+    upright = axis.x1 == axis.x0
+    if upright and not axis.title_offset:
+        wide = [width(one.text, one.size, one.font) for one in out.labels
+                if not one.text.startswith("#times")]  # fmt: skip
+        widest = int(max(wide, default=0.0) * axis.pad[0])
+        if widest:
+            return geo.lside * height + widest / axis.pad[0]
+    widen = 1.6 if upright or axis.y1 == axis.y0 else 1.3
+    return geo.lside * widen * height * (axis.title_offset or 1.0)
+
+
+def _title(axis: Axis, geo: _Geometry, out: Painted, width: Width) -> None:
+    """The axis's title, beyond its labels, at its far end or its middle, turned along it."""
+    across = _title_across(axis, geo, out, width)
     centre = "centertitle" in axis.bits
     along = 0.5 * geo.length if centre else geo.length
     align, angle = _title_turn(axis, geo, centre)
@@ -747,11 +804,18 @@ def _title(axis: Axis, geo: _Geometry, out: Painted) -> None:
                             axis.title_font, axis.title_size, axis.title_color))  # fmt: skip
 
 
-def paint_axis(axis: Axis, pixel: Any) -> Painted:
+def _none_wide(_text: str, _size: float, _font: int) -> float:
+    return 0.0
+
+
+def paint_axis(axis: Axis, pixel: Any, width: Width = _none_wide) -> Painted:
     """Everything ``TGaxis::PaintAxis`` paints for ``axis``.
 
-    ``pixel`` turns a point of NDC into whole pixels, which the title's angle is measured in.
+    ``pixel`` turns a point of NDC into whole pixels, which the title's angle is measured in,
+    and ``width`` says what fraction of the pad a text is wide, at a size and in a font.
     """
+    if axis.bins:  # a division per bin, its ticks between them
+        axis = replace(axis, ndiv=len(axis.bins), chopt=axis.chopt + "N")
     options = axis.chopt
     log = "G" in options
     geo = _geometry(axis, options, pixel)
@@ -767,7 +831,10 @@ def paint_axis(axis: Axis, pixel: Any) -> Painted:
         binning = _optimised(axis, options, log)
         _ticks(axis, geo, binning, options, out)
         if _labelled(axis, options):
-            _linear_labels(axis, geo, binning, text, out, options)
+            if axis.bins:
+                out.labels.extend(_bin_labels(axis, width))
+            else:
+                _linear_labels(axis, geo, binning, text, out, options)
     if axis.title:
-        _title(axis, geo, out)
+        _title(axis, geo, out, width)
     return out

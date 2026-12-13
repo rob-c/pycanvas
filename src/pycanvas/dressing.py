@@ -18,14 +18,19 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from .axis import Axis, Painted, paint_axis
-from .latex import paint_latex
+from .axis import Axis, Painted, Width, paint_axis
+from .latex import formula_form, paint_latex
 from .model import lookup
 from .raster import add_line
 from .scene import Scene
 from .text import nint
 
-__all__ = ["axis_of", "dress_axes", "draw_painted"]
+__all__ = ["axis_of", "dress_axes", "draw_painted", "text_width"]
+
+#: ``TAxis::kAxisRange``: only the bins from ``fFirst`` to ``fLast`` are shown.
+AXIS_RANGE = 1 << 11
+#: ``kLabelsHori`` and its like, by the letter ``LabelsOption`` is given for each.
+TURNS = {"h": 1 << 18, "v": 1 << 19, "d": 1 << 20, "u": 1 << 21}
 
 #: ``TAxis``'s bits in ``fBits``, by the name :class:`~.axis.Axis` knows each by.
 BITS = {
@@ -34,6 +39,49 @@ BITS = {
 }  # fmt: skip
 #: ``gStyle``'s grid: dotted (style 3), a pixel wide, in the axis's colour.
 GRID_STYLE, GRID_WIDTH = 3, 1
+
+
+def text_width(scene: Scene) -> Width:
+    """What fraction of ``scene``'s pad a text is wide, as ``TLatex`` measures it."""
+
+    def width(text: str, size: float, font: int) -> float:
+        return formula_form(text, size, font, scene.whole, scene.height).width / scene.pixels[0]
+
+    return width
+
+
+def _middle(members: Any, number: int) -> float:
+    """``GetBinCenter``: the middle of bin ``number``, whether the bins are all as wide or not."""
+    edges = lookup(members, "fXbins", None)
+    if edges is not None and len(edges):
+        return (float(edges[number - 1]) + float(edges[number])) / 2.0
+    low, high = float(lookup(members, "fXmin", 0.0)), float(lookup(members, "fXmax", 1.0))
+    return low + (number - 0.5) * (high - low) / int(lookup(members, "fNbins", 1))
+
+
+def _named_bins(members: Any, low: float, high: float) -> tuple[tuple[str, float], ...]:
+    """The bins shown, if any of the axis's has a name: each one's, and its middle's place as a
+    fraction of the way from ``low`` to ``high``."""
+    labels = lookup(members, "fLabels", None) or ()
+    names = {int(lookup(one, "fUniqueID", at + 1)): str(lookup(one, "fString", ""))
+             for at, one in enumerate(labels)}  # fmt: skip
+    if not names:
+        return ()
+    first, last = 1, int(lookup(members, "fNbins", 1))
+    if int(lookup(members, "fBits", 0) or 0) & AXIS_RANGE:
+        first, last = int(lookup(members, "fFirst", first)), int(lookup(members, "fLast", last))
+    return tuple((names.get(i, ""), (_middle(members, i) - low) / (high - low))
+                 for i in range(first, last + 1))  # fmt: skip
+
+
+def _with_names(members: Any, axis: Axis) -> Axis:
+    """``axis``, with the names its ``TAxis`` has for its bins - on a scale that is linear."""
+    if "G" in axis.chopt:
+        return axis
+    bits = int(lookup(members, "fBits", 0) or 0)
+    told = "".join(letter for letter, bit in TURNS.items() if bits & bit)
+    turned = str(lookup(members, "_labels_option", "") or told)
+    return replace(axis, bins=_named_bins(members, axis.wmin, axis.wmax), turned=turned)
 
 
 def axis_of(members: Any, **placed: Any) -> Axis:
@@ -94,6 +142,11 @@ def _chopt(ndiv: int, grid: bool, log: bool) -> str:
     return "SDH" + ("N" if ndiv < 0 else "") + ("W" if grid else "") + ("G" if log else "")
 
 
+def _axis_members(source: Any, name: str) -> Any:
+    """The ``TAxis`` the frame has for an axis, or nothing, which is ROOT's every default."""
+    return lookup(source, name) or {}
+
+
 def dress_axes(scene: Scene, source: Any) -> None:
     """The frame's axes, and their twins on the far sides when the pad asks for them."""
     pad = scene.pad
@@ -108,18 +161,22 @@ def dress_axes(scene: Scene, source: Any) -> None:
         px, py = scene.pixel(u, v)
         return nint(px), nint(py)
 
-    xaxis = axis_of(lookup(source, "fXaxis") or {}, x0=x0, y0=y0, x1=x1, y1=y0,
+    members = _axis_members(source, "fXaxis")
+    xaxis = axis_of(members, x0=x0, y0=y0, x1=x1, y1=y0,
                     wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels)  # fmt: skip
     ndiv = _divisions(xaxis.ndiv, scene)
     xaxis = replace(xaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridx, pad.logx))
+    xaxis = _with_names(members, xaxis)
     _paint(scene, xaxis, pixel)
     if tickx:
         twin = xaxis.chopt.replace("W", "z") + "-" + ("U" if tickx < 2 else "")
         _paint(scene, replace(xaxis, y0=y1, y1=y1, chopt=twin, title=""), pixel)
-    yaxis = axis_of(lookup(source, "fYaxis") or {}, x0=x0, y0=y0, x1=x0, y1=y1,
+    members = _axis_members(source, "fYaxis")
+    yaxis = axis_of(members, x0=x0, y0=y0, x1=x0, y1=y1,
                     wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels)  # fmt: skip
     ndiv = yaxis.ndiv
     yaxis = replace(yaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridy, pad.logy))
+    yaxis = _with_names(members, yaxis)
     _paint(scene, yaxis, pixel)
     if ticky:
         twin = yaxis.chopt.replace("W", "z") + ("U" if ticky < 2 else "+L")
@@ -129,4 +186,4 @@ def dress_axes(scene: Scene, source: Any) -> None:
 
 def _paint(scene: Scene, axis: Axis, pixel: Any) -> None:
     """One of the frame's axes, worked out as ``TGaxis::PaintAxis`` would and drawn in the pad."""
-    draw_painted(scene, paint_axis(axis, pixel), axis)
+    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)

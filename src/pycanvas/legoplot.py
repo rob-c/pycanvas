@@ -28,7 +28,7 @@ import numpy as np
 
 from .axis import paint_axis
 from .cutout import CutOut
-from .dressing import axis_of, draw_painted
+from .dressing import axis_of, draw_painted, text_width
 from .frame import shown_bins
 from .lego import MovingScreen
 from .legofaces import Block, box_corners, front_box, lego_cells, surface_cells
@@ -282,7 +282,7 @@ def _one_axis(pad: _Pad, h: Any, index: int, ends: Any, chopt: str,
         px, py = pad.scene.pixel(u, v)
         return nint(px), nint(py)
 
-    draw_painted(pad.scene, paint_axis(axis, pixel), axis)
+    draw_painted(pad.scene, paint_axis(axis, pixel, text_width(pad.scene)), axis)
 
 
 def paint_three_d(scene: Scene, h: Any, option: str, cells: bool = True) -> None:

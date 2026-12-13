@@ -16,7 +16,7 @@ and title 0.04 of the pad - by :func:`~.axis.paint_axis`.
 from __future__ import annotations
 
 from .axis import Axis, paint_axis
-from .dressing import draw_painted
+from .dressing import draw_painted, text_width
 from .model import Primitive
 from .scene import Scene
 from .text import nint
@@ -70,7 +70,7 @@ def gaxis(scene: Scene, prim: Primitive, _option: str) -> None:
         return nint(px), nint(py)
 
     axis = _axis(scene, prim)
-    draw_painted(scene, paint_axis(axis, pixel), axis)
+    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)
 
 
 #: How this class draws.

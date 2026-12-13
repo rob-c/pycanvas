@@ -1,0 +1,144 @@
+"""Names for bins, and titles that keep clear of the labels, against ROOT 6.40.04's pictures.
+
+``data/named.C`` draws them, 320 by 240 pixels each, and ``data/named.png`` is the ten one above
+the other.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from matplotlib.image import imread
+from pyhist.hist import Histogram
+
+from pycanvas import Canvas
+from pycanvas.axis import Axis, paint_axis
+from pycanvas.data import _texts
+from pycanvas.dressing import AXIS_RANGE, TURNS, _with_names
+
+DATA = Path(__file__).parent / "data"
+WIDE, HIGH = 320, 240
+NO_STATS = 1 << 9
+NAMES = ("one", "c_{Hq}", "three", "a rather long name", "", "six")
+PICTURES = ("aslant", "flat", "on end", "upward", "downward", "crowded", "grid", "far", "big",
+            "logarithmic")  # fmt: skip
+TURNED = {"flat": "h", "on end": "v", "upward": "u", "downward": "d"}
+
+
+class Listed(list):
+    """A ``TList`` of what is drawn, each with its option, as a file keeps it."""
+
+    def __init__(self, held) -> None:
+        super().__init__(one for one, _ in held)
+        self.options = tuple(option for _, option in held)
+
+
+def _named(members, names) -> None:
+    members["fLabels"] = [
+        {"TObject": {"fUniqueID": at}, "fString": name} for at, name in enumerate(names, 1)
+    ]
+
+
+def _made(name: str) -> Histogram:
+    if name == "grid":
+        i, j = np.meshgrid(np.arange(1, 4), np.arange(1, 4), indexing="ij")
+        edges = np.arange(4.0), np.linspace(-1, 1, 4)
+        made = Histogram.new("h", edges, i * 0.37 - j * 0.21)
+        _named(made._core["fYaxis"], NAMES[1:4])
+        made._core["TAttMarker"]["fMarkerSize"] = 2.5
+    else:
+        bins = 60 if name == "crowded" else 6
+        each = 3e6 if name == "big" else 1234.5
+        made = Histogram.new("h", np.arange(bins + 1.0), np.arange(1, bins + 1) * each)
+    members = made._core
+    members["fBits"] = int(members.get("fBits", 0)) | NO_STATS
+    members["TAttLine"]["fLineColor"] = 602
+    x, y = members["fXaxis"], members["fYaxis"]
+    x["TNamed"]["fTitle"], y["TNamed"]["fTitle"] = "across", "upward"
+    y["TAttAxis"]["fTitleOffset"] = 0.0
+    if name not in ("big", "logarithmic"):
+        _named(x, NAMES[:3] if name == "grid" else NAMES)
+    if name in TURNED:
+        x["_labels_option"] = TURNED[name]
+    if name == "far":
+        x["fFirst"], x["fLast"], x["fBits"] = 2, 4, AXIS_RANGE
+    return made
+
+
+def _drawn(name: str, tmp_path: Path) -> np.ndarray:
+    option = "col text" if name == "grid" else ""
+    ticks = 2 if name == "far" else 0
+    held = Listed([(_made(name), option)])
+    members = {"TNamed": {"fName": "c", "fTitle": ""}, "fPrimitives": held,
+               "TAttPad": {"fLeftMargin": 0.2, "fRightMargin": 0.2, "fBottomMargin": 0.1,
+                           "fTopMargin": 0.1}, "fPaintTextFormat": "5.2f",
+               "fTickx": ticks, "fTicky": ticks, "fLogy": int(name == "logarithmic"),
+               "fX1": 0.0, "fY1": 0.0, "fX2": 1.0, "fY2": 1.0}  # fmt: skip
+    Canvas("TCanvas", {"TPad": members, "fCw": WIDE, "fCh": HIGH}).save(tmp_path / "c.png")
+    return np.rint(imread(tmp_path / "c.png")[:, :, :3] * 255).astype(int)
+
+
+def _roots(name: str) -> np.ndarray:
+    top = HIGH * PICTURES.index(name)
+    return np.rint(imread(DATA / "named.png")[top : top + HIGH, :, :3] * 255).astype(int)
+
+
+def _ink(picture: np.ndarray) -> np.ndarray:
+    """Where something is drawn, rather than a letter's faintest edges."""
+    return picture.min(axis=2) < 160
+
+
+def _beside(ink: np.ndarray) -> np.ndarray:
+    """The pixels inked and the eight round each."""
+    wide = np.pad(ink, 1)
+    return np.any([np.roll(wide, (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)],
+                  axis=0)[1:-1, 1:-1]  # fmt: skip
+
+
+@pytest.mark.parametrize("name", PICTURES)
+def test_names_numbers_and_titles_are_where_root_writes_them(name: str, tmp_path: Path) -> None:
+    """Each letter is within a pixel of ROOT's: what differs is how FreeType smooths it, which
+    can leave one edge of a letter on the other side of what counts here as ink."""
+    here, root = _ink(_drawn(name, tmp_path)), _ink(_roots(name))
+    assert here.sum() > 1000
+    assert (here & ~_beside(root)).sum() <= 1
+    assert (root & ~_beside(here)).sum() <= 1
+
+
+def _upright(**given: object) -> Axis:
+    return Axis(0.1, 0.1, 0.1, 0.9, 0.0, 10.0, chopt="SDH", title="t", title_offset=0.0,
+                pad=(100.0, 100.0), **given)  # fmt: skip
+
+
+def test_a_title_keeps_clear_of_the_widest_label_if_there_is_any() -> None:
+    def pixel(u: float, v: float) -> tuple[int, int]:
+        return round(100 * u), round(100 * v)
+
+    clear = paint_axis(_upright(), pixel, lambda text, size, font: 0.02 * len(text))
+    assert clear.labels[-1].text == "t"
+    assert clear.labels[-1].u == pytest.approx(0.1 - 0.035 - 0.04)  # of "10", two letters wide
+    assert paint_axis(_upright(), pixel).labels[-1].u == pytest.approx(0.1 - 1.6 * 0.035)
+    bare = _upright()
+    bare.chopt += "U"
+    assert paint_axis(bare, pixel).labels[-1].u == pytest.approx(0.1 - 1.6 * 0.035)
+
+
+def test_a_files_axis_says_how_its_names_turn_by_its_bits() -> None:
+    lying = {"fLabels": [{"fUniqueID": 2, "fString": "b"}], "fNbins": 2, "fXmin": 0.0,
+             "fXmax": 4.0, "fBits": TURNS["v"] | TURNS["d"]}  # fmt: skip
+    axis = Axis(0.1, 0.1, 0.9, 0.1, 0.0, 4.0)
+    named = _with_names(lying, axis)
+    assert (named.bins, named.turned) == ((("", 0.25), ("b", 0.75)), "vd")
+    uneven = {**lying, "fXbins": np.array([0.0, 1.0, 4.0])}
+    assert _with_names(uneven, axis).bins == (("", 0.125), ("b", 0.625))
+    axis.chopt = "G"
+    assert _with_names(lying, axis) is axis
+
+
+def test_numbers_are_written_as_they_come_where_no_style_says_how() -> None:
+    layer = SimpleNamespace(texts=("0.5",), values=(0.5,))
+    assert _texts(SimpleNamespace(pad={}), layer) == ("0.5",)
+    assert _texts(SimpleNamespace(pad={"fPaintTextFormat": "4.2f m"}), layer) == ("0.50 m",)

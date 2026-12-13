@@ -31,8 +31,8 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-__all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "known", "measure_em",
-           "metrics", "outline", "properties"]  # fmt: skip
+__all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "face_file",
+           "flags", "known", "measure_em", "metrics", "outline", "properties"]  # fmt: skip
 
 #: FreeType's scale in ``TTF::SetTextSize``: a size's pixels to an em's.
 TTF_SCALE = 0.93376068
@@ -200,7 +200,7 @@ def _fallback(family: str) -> str:
 
 def _has(path: str, text: str) -> bool:
     """Whether the face in ``path`` has a glyph for every character of ``text``."""
-    font = _font(path)
+    font = face_file(path)
     return all(font.get_char_index(ord(char)) for char in text)
 
 
@@ -223,7 +223,7 @@ def known(code: int, text: str) -> str:
 
     matplotlib draws a box in the place of each.
     """
-    font = _font(face_of(code, text))
+    font = face_file(face_of(code, text))
     return "".join(char for char in text if font.get_char_index(ord(char)))
 
 
@@ -270,9 +270,9 @@ def metrics(char: str, code: int) -> Metrics:
     """``char``'s box in ``fTextFont`` ``code``; one the face has not got is its empty box."""
     from matplotlib import ft2font
 
-    flags = getattr(ft2font, "LoadFlags", None)
-    unscaled = flags.NO_SCALE if flags is not None else ft2font.LOAD_NO_SCALE
-    font = _font(face_of(code, char))
+    loading = getattr(ft2font, "LoadFlags", None)
+    unscaled = loading.NO_SCALE if loading is not None else ft2font.LOAD_NO_SCALE
+    font = face_file(face_of(code, char))
     glyph = font.load_glyph(font.get_char_index(ord(char)), unscaled)
     em, top = font.units_per_EM, glyph.horiBearingY
     left = glyph.horiBearingX / em + _aside(char, code)
@@ -289,29 +289,29 @@ def outline(char: str, code: int) -> Any:
     """``char``'s outline in ``fTextFont`` ``code``, :data:`OUTLINE` units to the em, ``y`` up."""
     from matplotlib.path import Path
 
-    font = _font(face_of(code, char))
+    font = face_file(face_of(code, char))
     font.set_size(float(OUTLINE), 72.0)
-    font.load_char(ord(char), _flags()[0])
+    font.load_char(ord(char), flags()[0])
     corners, codes = font.get_path()
     return Path(corners + np.array([_aside(char, code) * OUTLINE, 0.0]), codes)
 
 
-def _flags() -> tuple[Any, Any]:
+def flags() -> tuple[Any, Any]:
     """FreeType's no-hinting load flag and unfitted kerning mode, in this matplotlib's spelling."""
     from matplotlib import ft2font
 
     # One expression for both spellings, so that whichever this matplotlib has is
     # the line that runs, and coverage is the same on every version of it.
-    flags = getattr(ft2font, "LoadFlags", None)
+    loading = getattr(ft2font, "LoadFlags", None)
     return (
-        (flags.NO_HINTING, ft2font.Kerning.UNFITTED)
-        if flags is not None
+        (loading.NO_HINTING, ft2font.Kerning.UNFITTED)
+        if loading is not None
         else (ft2font.LOAD_NO_HINTING, ft2font.KERNING_UNFITTED)
     )
 
 
 @functools.cache
-def _font(path: str) -> Any:
+def face_file(path: str) -> Any:
     """A FreeType face of its own for measuring, laid out at one pixel to the pixel.
 
     matplotlib's own faces are stretched eight times across for hinting
@@ -345,9 +345,9 @@ def extent(text: str, code: int, em: int) -> Extent:
 
     Characters the face has no glyph for are left out, as ROOT leaves them.
     """
-    font = _font(face_of(code, text))
+    font = face_file(face_of(code, text))
     font.set_size(float(em), 72.0)
-    no_hinting, unfitted = _flags()
+    no_hinting, unfitted = flags()
     pen = top = 0
     box = [32000, 32000, -32000, -32000]
     previous = 0

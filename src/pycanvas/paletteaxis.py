@@ -119,7 +119,7 @@ def _graduated(scene: Scene, corners: Corners, scale: Levels, zaxis: Any) -> Non
     lying = _lying(corners)
     ends = {"x0": x1 if lying else x2, "y0": y1, "x1": x2, "y1": y1 if lying else y2}
     low, high = (10.0**scale.low, 10.0**scale.high) if scale.log else (scale.low, scale.high)
-    axis = axis_of(zaxis, wmin=low, wmax=high, pad=scene.pixels, **ends)
+    axis = axis_of(zaxis, wmin=low, wmax=high, pad=scene.pixels, width=text_width(scene), **ends)
     ndiv = abs(axis.ndiv)
     chopt = "S+L" + ("N" if axis.ndiv < 0 else "") + ("G" if scale.log else "")
     axis = replace(axis, ndiv=ndiv % 100 + ndiv // 1000000 * 1000000, chopt=chopt,
@@ -130,7 +130,7 @@ def _graduated(scene: Scene, corners: Corners, scale: Levels, zaxis: Any) -> Non
         px, py = scene.pixel(u, v)
         return nint(px), nint(py)
 
-    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)
+    draw_painted(scene, paint_axis(axis, pixel), axis)
 
 
 def _justified(scene: Scene, corners: Corners, levels: Levels,

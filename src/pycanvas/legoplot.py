@@ -269,7 +269,7 @@ def _one_axis(pad: _Pad, h: Any, index: int, ends: Any, chopt: str,
     members = lookup(h, f"f{'XYZ'[index]}axis") or {}
     (x0, y0), (x1, y1) = (pad.ndc(*end) for end in ends)
     axis = axis_of(members, x0=x0, y0=y0, x1=x1, y1=y1, wmin=span[0], wmax=span[1], chopt=chopt,
-                   pad=pad.scene.pixels)  # fmt: skip
+                   pad=pad.scene.pixels, width=text_width(pad.scene))  # fmt: skip
     ndiv = axis.ndiv
     axis = replace(axis, ndiv=abs(ndiv), chopt=chopt + ("N" if ndiv < 0 else ""))
     if index < 2:
@@ -282,7 +282,7 @@ def _one_axis(pad: _Pad, h: Any, index: int, ends: Any, chopt: str,
         px, py = pad.scene.pixel(u, v)
         return nint(px), nint(py)
 
-    draw_painted(pad.scene, paint_axis(axis, pixel, text_width(pad.scene)), axis)
+    draw_painted(pad.scene, paint_axis(axis, pixel), axis)
 
 
 def paint_three_d(scene: Scene, h: Any, option: str, cells: bool = True) -> None:

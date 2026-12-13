@@ -117,7 +117,7 @@ def test_a_title_keeps_clear_of_the_widest_label_if_there_is_any() -> None:
     def pixel(u: float, v: float) -> tuple[int, int]:
         return round(100 * u), round(100 * v)
 
-    clear = paint_axis(_upright(), pixel, lambda text, size, font: 0.02 * len(text))
+    clear = paint_axis(_upright(width=lambda text, size, font: 0.02 * len(text)), pixel)
     assert clear.labels[-1].text == "t"
     assert clear.labels[-1].u == pytest.approx(0.1 - 0.035 - 0.04)  # of "10", two letters wide
     assert paint_axis(_upright(), pixel).labels[-1].u == pytest.approx(0.1 - 1.6 * 0.035)

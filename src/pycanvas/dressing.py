@@ -163,7 +163,8 @@ def dress_axes(scene: Scene, source: Any) -> None:
 
     members = _axis_members(source, "fXaxis")
     xaxis = axis_of(members, x0=x0, y0=y0, x1=x1, y1=y0,
-                    wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels)  # fmt: skip
+                    wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels,
+                    width=text_width(scene))  # fmt: skip
     ndiv = _divisions(xaxis.ndiv, scene)
     xaxis = replace(xaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridx, pad.logx))
     xaxis = _with_names(members, xaxis)
@@ -173,7 +174,8 @@ def dress_axes(scene: Scene, source: Any) -> None:
         _paint(scene, replace(xaxis, y0=y1, y1=y1, chopt=twin, title=""), pixel)
     members = _axis_members(source, "fYaxis")
     yaxis = axis_of(members, x0=x0, y0=y0, x1=x0, y1=y1,
-                    wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels)  # fmt: skip
+                    wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels,
+                    width=text_width(scene))  # fmt: skip
     ndiv = yaxis.ndiv
     yaxis = replace(yaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridy, pad.logy))
     yaxis = _with_names(members, yaxis)
@@ -186,4 +188,4 @@ def dress_axes(scene: Scene, source: Any) -> None:
 
 def _paint(scene: Scene, axis: Axis, pixel: Any) -> None:
     """One of the frame's axes, worked out as ``TGaxis::PaintAxis`` would and drawn in the pad."""
-    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)
+    draw_painted(scene, paint_axis(axis, pixel), axis)

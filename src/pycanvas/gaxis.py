@@ -56,7 +56,7 @@ def _axis(scene: Scene, prim: Primitive) -> Axis:
         title=str(prim.get("fTitle", "") or ""), title_offset=float(prim.get("fTitleOffset", 1.0)),
         title_size=float(prim.get("fTitleSize", label_size)),
         title_font=int(prim.get("fTextFont", 62) or 62), title_color=int(prim.get("fTextColor", 1)),
-        line_color=int(prim.get("fLineColor", 1)), pad=scene.pixels,
+        line_color=int(prim.get("fLineColor", 1)), pad=scene.pixels, width=text_width(scene),
         changed=tuple(prim.get("_changed_labels", ())),
     )  # fmt: skip
 
@@ -70,7 +70,7 @@ def gaxis(scene: Scene, prim: Primitive, _option: str) -> None:
         return nint(px), nint(py)
 
     axis = _axis(scene, prim)
-    draw_painted(scene, paint_axis(axis, pixel, text_width(scene)), axis)
+    draw_painted(scene, paint_axis(axis, pixel), axis)
 
 
 #: How this class draws.

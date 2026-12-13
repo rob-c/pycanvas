@@ -18,15 +18,15 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from .axis import Axis, Painted, paint_axis
+from .axis import Axis, Painted, Width, paint_axis
 from .axisnames import names_of
-from .latex import paint_latex
+from .latex import formula_form, paint_latex
 from .model import lookup
 from .raster import add_line
 from .scene import Scene
 from .text import nint
 
-__all__ = ["axis_of", "dress_axes", "draw_painted"]
+__all__ = ["axis_of", "dress_axes", "draw_painted", "text_width"]
 
 #: ``TAxis``'s bits in ``fBits``, by the name :class:`~.axis.Axis` knows each by.
 BITS = {
@@ -35,6 +35,15 @@ BITS = {
 }  # fmt: skip
 #: ``gStyle``'s grid: dotted (style 3), a pixel wide, in the axis's colour.
 GRID_STYLE, GRID_WIDTH = 3, 1
+
+
+def text_width(scene: Scene) -> Width:
+    """What fraction of ``scene``'s pad a text is wide, as ``TLatex`` measures it."""
+
+    def width(text: str, size: float, font: int) -> float:
+        return formula_form(text, size, font, scene.whole, scene.height).width / scene.pixels[0]
+
+    return width
 
 
 def axis_of(members: Any, **placed: Any) -> Axis:
@@ -119,6 +128,7 @@ def dress_axes(scene: Scene, source: Any) -> None:
     across, up = (lookup(source, name) or {} for name in ("fXaxis", "fYaxis"))
     xaxis = axis_of(across, x0=x0, y0=y0, x1=x1, y1=y0,
                     wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels,
+                    width=text_width(scene),
                     names=names_of(scene, across, (x1 - x0) * scene.pixels[0]))  # fmt: skip
     ndiv = _divisions(xaxis.ndiv, scene)
     xaxis = replace(xaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridx, pad.logx))
@@ -128,6 +138,7 @@ def dress_axes(scene: Scene, source: Any) -> None:
         _paint(scene, replace(_opposite(xaxis), y0=y1, y1=y1, chopt=twin), pixel)
     yaxis = axis_of(up, x0=x0, y0=y0, x1=x0, y1=y1,
                     wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels,
+                    width=text_width(scene),
                     names=names_of(scene, up, (y1 - y0) * scene.pixels[1]))  # fmt: skip
     ndiv = yaxis.ndiv
     yaxis = replace(yaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridy, pad.logy))

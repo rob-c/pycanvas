@@ -28,7 +28,7 @@ import numpy as np
 
 from .axis import paint_axis
 from .cutout import CutOut
-from .dressing import axis_of, draw_painted
+from .dressing import axis_of, draw_painted, text_width
 from .frame import shown_bins
 from .lego import MovingScreen
 from .legofaces import Block, box_corners, front_box, lego_cells, surface_cells
@@ -269,7 +269,7 @@ def _one_axis(pad: _Pad, h: Any, index: int, ends: Any, chopt: str,
     members = lookup(h, f"f{'XYZ'[index]}axis") or {}
     (x0, y0), (x1, y1) = (pad.ndc(*end) for end in ends)
     axis = axis_of(members, x0=x0, y0=y0, x1=x1, y1=y1, wmin=span[0], wmax=span[1], chopt=chopt,
-                   pad=pad.scene.pixels)  # fmt: skip
+                   pad=pad.scene.pixels, width=text_width(pad.scene))  # fmt: skip
     ndiv = axis.ndiv
     axis = replace(axis, ndiv=abs(ndiv), chopt=chopt + ("N" if ndiv < 0 else ""))
     if index < 2:

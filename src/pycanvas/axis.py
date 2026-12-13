@@ -19,6 +19,7 @@ This works out what ROOT draws, as :class:`Painted` segments and labels;
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
@@ -31,6 +32,14 @@ __all__ = ["Axis", "Label", "Painted", "paint_axis"]
 MAX_DIGITS = 5
 #: How close two values are to be the same, as ``PaintAxis`` compares them.
 EPSILON = 1e-5
+
+
+#: How wide a text is, as a fraction of the pad, at a size and in a font.
+Width = Callable[[str, float, int], float]
+
+
+def _none_wide(_text: str, _size: float, _font: int) -> float:
+    return 0.0
 
 
 @dataclass
@@ -61,6 +70,8 @@ class Axis:
     bits: frozenset[str] = frozenset()
     #: The pad's size in pixels, and ``gPad->GetWw() * GetWNDC()``.
     pad: tuple[float, float] = (1.0, 1.0)
+    #: How wide the pad writes a text: without it a title does not keep clear of the labels.
+    width: Width = _none_wide
     #: ``TGaxis::ChangeLabel``'s changes: each ``(number, angle, size, align, color, font,
     #: text)``, the number counted from one - or back from the last label, if negative - and
     #: each attribute left as it is where it is negative, or the text where it is empty.
@@ -751,12 +762,24 @@ def _title_turn(axis: Axis, geo: _Geometry, centre: bool) -> tuple[int, float]:
     return (22 if centre else (32 if forward else 12)), geo.phil
 
 
+def _title_across(axis: Axis, geo: _Geometry, out: Painted) -> float:
+    """How far off the axis its title is: so many times its height and, without an offset, an
+    upright axis's clear of the widest of its labels."""
+    height = _title_height(axis)
+    upright = axis.x1 == axis.x0
+    if upright and not axis.title_offset:
+        wide = [axis.width(one.text, one.size, one.font) for one in out.labels
+                if not one.text.startswith("#times")]  # fmt: skip
+        widest = int(max(wide, default=0.0) * axis.pad[0])
+        if widest:
+            return geo.lside * height + widest / axis.pad[0]
+    widen = 1.6 if upright or axis.y1 == axis.y0 else 1.3
+    return geo.lside * widen * height * (axis.title_offset or 1.0)
+
+
 def _title(axis: Axis, geo: _Geometry, out: Painted) -> None:
     """The axis's title, beyond its labels, at its far end or its middle, turned along it."""
-    height = _title_height(axis)
-    offset = axis.title_offset or 1.0
-    widen = 1.6 if axis.x1 == axis.x0 or axis.y1 == axis.y0 else 1.3
-    across = geo.lside * widen * height * offset
+    across = _title_across(axis, geo, out)
     centre = "centertitle" in axis.bits
     along = 0.5 * geo.length if centre else geo.length
     align, angle = _title_turn(axis, geo, centre)

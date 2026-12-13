@@ -18,7 +18,7 @@ import numpy as np
 from .axis import Axis, paint_axis
 from .boxes import add_boxes
 from .colourlevels import Levels, shades
-from .dressing import axis_of, draw_painted
+from .dressing import axis_of, draw_painted, text_width
 from .latex import paint_latex
 from .model import lookup
 from .raster import add_line
@@ -119,7 +119,7 @@ def _graduated(scene: Scene, corners: Corners, scale: Levels, zaxis: Any) -> Non
     lying = _lying(corners)
     ends = {"x0": x1 if lying else x2, "y0": y1, "x1": x2, "y1": y1 if lying else y2}
     low, high = (10.0**scale.low, 10.0**scale.high) if scale.log else (scale.low, scale.high)
-    axis = axis_of(zaxis, wmin=low, wmax=high, pad=scene.pixels, **ends)
+    axis = axis_of(zaxis, wmin=low, wmax=high, pad=scene.pixels, width=text_width(scene), **ends)
     ndiv = abs(axis.ndiv)
     chopt = "S+L" + ("N" if axis.ndiv < 0 else "") + ("G" if scale.log else "")
     axis = replace(axis, ndiv=ndiv % 100 + ndiv // 1000000 * 1000000, chopt=chopt,

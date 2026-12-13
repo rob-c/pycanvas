@@ -94,12 +94,17 @@ def _saved_colours(scene: Scene, obj: Any) -> dict[str, Any]:
             style[keyword] = scene.colors.hexed(index)
     if "color" in style:  # which is the markers' too, where they are given none of their own
         style.setdefault("markercolor", scene.colors.hexed(lookup(obj, "fMarkerColor", 1)))
-    fill = lookup(obj, "fFillColor")
-    if fill is not None and int(fill) in saved and int(lookup(obj, "fFillStyle", 0) or 0):
-        style["fill"] = scene.colors.hexed(fill)
+    if _filled(obj) in saved:
+        style["fill"] = scene.colors.hexed(_filled(obj))
     if scene.colors.palette:
         style["palette"] = scene.colors.colormap()
     return style
+
+
+def _filled(obj: Any) -> int | None:
+    """The colour ``obj`` is filled with, if it is: colour 0 is no fill, saved or not."""
+    styled = int(lookup(obj, "fFillStyle", 0) or 0)
+    return (int(lookup(obj, "fFillColor") or 0) or None) if styled else None
 
 
 def _pad_default(obj: Any, option: str) -> str:
@@ -248,7 +253,7 @@ def _labelled(scene: Scene, layer: Labels, obj: Any) -> None:
     (xmin, xmax), (ymin, ymax) = scene.ax.get_xlim(), scene.ax.get_ylim()
     places = pixels_of(scene, layer.x, layer.y)
     places[:, 1] -= (TEXT_LIFT if flat else 0.0) * scene.pixels[1]
-    for x, y, place, text in zip(layer.x, layer.y, places, layer.texts, strict=True):
+    for x, y, place, text in zip(layer.x, layer.y, places, _texts(scene, layer), strict=True):
         if xmin <= x <= xmax and ymin <= y <= ymax:
             paint_latex(scene, text, (float(place[0]), float(place[1])), attributes)
 
@@ -285,6 +290,13 @@ def _barred(scene: Scene, layer: Bars, obj: Any) -> None:
             layer = layer._replace(look=look)
         layer = layer._replace(left=left, right=left + wide * np.diff(edges))
     paint_bars(scene, layer)
+def _texts(scene: Scene, layer: Labels) -> tuple[str, ...]:
+    """The numbers as ``gStyle``'s ``fPaintTextFormat`` writes them, which a live pad brings
+    with it as it does its style's number of contours; as they come, where it brings none."""
+    form = scene.pad.get("fPaintTextFormat")
+    if form is None or not layer.values:
+        return layer.texts
+    return tuple(f"%{form}" % value for value in layer.values)
 
 
 #: The layers the pad paints by what they were made from, as well as by what they are.

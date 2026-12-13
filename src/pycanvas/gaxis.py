@@ -16,7 +16,7 @@ and title 0.04 of the pad - by :func:`~.axis.paint_axis`.
 from __future__ import annotations
 
 from .axis import Axis, paint_axis
-from .dressing import draw_painted
+from .dressing import draw_painted, text_width
 from .model import Primitive
 from .scene import Scene
 from .text import nint
@@ -56,7 +56,7 @@ def _axis(scene: Scene, prim: Primitive) -> Axis:
         title=str(prim.get("fTitle", "") or ""), title_offset=float(prim.get("fTitleOffset", 1.0)),
         title_size=float(prim.get("fTitleSize", label_size)),
         title_font=int(prim.get("fTextFont", 62) or 62), title_color=int(prim.get("fTextColor", 1)),
-        line_color=int(prim.get("fLineColor", 1)), pad=scene.pixels,
+        line_color=int(prim.get("fLineColor", 1)), pad=scene.pixels, width=text_width(scene),
         changed=tuple(prim.get("_changed_labels", ())),
     )  # fmt: skip
 

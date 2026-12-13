@@ -10,6 +10,7 @@ drawn at :data:`DPI` so that one of ROOT's pixels is one of the figure's.
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 __all__ = [
@@ -19,6 +20,7 @@ __all__ = [
     "dashes",
     "fill",
     "font",
+    "inches",
     "marker",
     "marker_size",
     "points",
@@ -26,6 +28,16 @@ __all__ = [
 
 #: The resolution a canvas is drawn at: one ROOT pixel is one figure pixel.
 DPI = 100
+
+
+def inches(pixels: int, dots: float = DPI) -> float:
+    """The side of a figure ``pixels`` long, so that its ``dots`` to the inch are no fewer.
+
+    452 hundredths of an inch are 451.99999999999994 pixels, which matplotlib before 3.11
+    cuts to 451: the side is then the next number up.
+    """
+    side = pixels / dots
+    return side if side * dots >= pixels else math.nextafter(side, math.inf)
 #: matplotlib's settings a canvas is drawn and saved with, to draw as ``TASImage``
 #: draws: lines and fills without smoothing, a line's ends where it stops, and
 #: FreeType's glyphs unhinted; a hatch's lines a pixel wide.

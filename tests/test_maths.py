@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import matplotlib
 import numpy as np
 import pytest
 from matplotlib import ft2font
@@ -59,6 +60,14 @@ def _chars(text: str) -> str:
     return "".join(mark.char for mark in laid_out(text, 1.0).marks if isinstance(mark, Glyph))
 
 
+#: matplotlib before 3.11, which is Python 3.10's, draws each letter at a whole pixel and not
+#: where it is put, so that its letters are up to a pixel from ROOT's.
+letters = pytest.mark.skipif(
+    matplotlib.__version_info__ < (3, 11), reason="this matplotlib puts letters on whole pixels"
+)
+
+
+@letters
 def test_formulas_are_where_root_sets_them(tmp_path: Path) -> None:
     root = imread(DATA / "maths.png")[:, :, :3].mean(axis=2)
     here = _drawn([_formula(*one) for one in FORMULAS], tmp_path)

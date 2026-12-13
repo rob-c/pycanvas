@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+import matplotlib
 import numpy as np
 import pytest
 from matplotlib.image import imread
@@ -101,6 +102,13 @@ def _ink(picture: np.ndarray) -> np.ndarray:
 STRAY = {"Helvetica.ttc": 1, "LiberationSans-Regular.ttf": 4}
 
 
+#: matplotlib before 3.11, which is Python 3.10's, draws each letter at a whole pixel and not
+#: where it is put, so that its letters are up to a pixel from ROOT's.
+letters = pytest.mark.skipif(
+    matplotlib.__version_info__ < (3, 11), reason="this matplotlib puts letters on whole pixels"
+)
+
+
 def _beside(ink: np.ndarray) -> np.ndarray:
     """The pixels inked and the eight round each."""
     wide = np.pad(ink, 1)
@@ -108,6 +116,7 @@ def _beside(ink: np.ndarray) -> np.ndarray:
                   axis=0)[1:-1, 1:-1]  # fmt: skip
 
 
+@letters
 @pytest.mark.parametrize("name", PICTURES)
 def test_names_numbers_and_titles_are_where_root_writes_them(name: str, tmp_path: Path) -> None:
     """Each letter is within a pixel of ROOT's: what differs is how FreeType smooths it, which

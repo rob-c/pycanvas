@@ -216,9 +216,8 @@ def _paint_canvas(canvas: Canvas, figure: Any) -> Any:
     from matplotlib.figure import Figure
 
     if figure is None:
-        figure = Figure(
-            figsize=(canvas.width / styles.DPI, canvas.height / styles.DPI), dpi=styles.DPI
-        )
+        sides = (styles.inches(canvas.width), styles.inches(canvas.height))
+        figure = Figure(figsize=sides, dpi=styles.DPI)
     colors = canvas.palette()
     figure.set_facecolor(colors.rgb(canvas.get("fFillColor", 0)))
     skipped: list[str] = []

@@ -106,11 +106,17 @@ def _proportioned(room: tuple[int, int], wide: int, tall: int) -> tuple[int, int
     return int(float(wide) * height / tall), height
 
 
+#: How far inside its pixels a picture is laid: matplotlib before 3.11 rounds a picture's
+#: size up, and one a rounding over 100 pixels would be stretched to 101.
+INSIDE = 0.001
+
+
 def _lay(scene: Any, rgba: Any, left: int, top: int) -> None:
     """The picture with its top left corner at a pixel of the canvas, a pixel to each."""
     limits = scene.ax.get_xlim(), scene.ax.get_ylim()
     height, width = rgba.shape[:2]
-    scene.ax.imshow(rgba, extent=(left, left + width, top + height, top), interpolation="nearest",
+    inside = (left + INSIDE, left + width - INSIDE, top + height - INSIDE, top + INSIDE)
+    scene.ax.imshow(rgba, extent=inside, interpolation="nearest",
                     transform=scene.display, aspect="auto", zorder=scene.layer(),
                     clip_on=False)  # fmt: skip
     scene.ax.set_xlim(limits[0])

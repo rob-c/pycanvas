@@ -130,10 +130,12 @@ def test_blanks_after_a_text_are_as_wide_as_each_is_and_are_counted_once():
 
 
 @pytest.mark.parametrize(("ends", "first", "last"), [
-    ((0.0, 3.0), (0.0, 0.0), (3.0, 0.0)),
+    ((-1.0, 4.0), (0.0, 0.0), (3.0, 0.0)),
+    ((0.0, 3.0), (0.0, 1.0), (3.0, 2.0)),
     ((1.0, 2.0), (0.0, 1.0), (3.0, 2.0)),
 ])  # fmt: skip
-def test_an_outline_drops_to_the_baseline_at_an_end_that_is_shown(ends, first, last):
+def test_an_outline_drops_to_the_baseline_at_an_end_inside_the_frame(ends, first, last):
+    """And not on the frame's own side, which stays black in ``data/steps.png``."""
     axes = SimpleNamespace(get_xlim=lambda: ends, get_ylim=lambda: (0.0, 5.0))
     layer = SimpleNamespace(edges=[0.0, 1.0, 2.0, 3.0], values=[1.0, 4.0, 2.0], baseline=None)
     xs, ys = _outline(SimpleNamespace(ax=axes), layer)

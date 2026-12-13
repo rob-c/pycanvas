@@ -19,6 +19,7 @@ from dataclasses import replace
 from typing import Any
 
 from .axis import Axis, Painted, paint_axis
+from .axisnames import names_of
 from .latex import paint_latex
 from .model import lookup
 from .raster import add_line
@@ -30,7 +31,7 @@ __all__ = ["axis_of", "dress_axes", "draw_painted"]
 #: ``TAxis``'s bits in ``fBits``, by the name :class:`~.axis.Axis` knows each by.
 BITS = {
     "decimals": 1 << 7, "tickplus": 1 << 9, "tickminus": 1 << 10, "centertitle": 1 << 12,
-    "centerlabels": 1 << 14, "rotatetitle": 1 << 15, "morelog": 1 << 16, "noexponent": 1 << 17,
+    "centerlabels": 1 << 14, "rotatetitle": 1 << 15, "morelog": 1 << 23, "noexponent": 1 << 17,
 }  # fmt: skip
 #: ``gStyle``'s grid: dotted (style 3), a pixel wide, in the axis's colour.
 GRID_STYLE, GRID_WIDTH = 3, 1
@@ -56,6 +57,7 @@ def axis_of(members: Any, **placed: Any) -> Axis:
         title_font=int(lookup(members, "fTitleFont", 42) or 42),
         title_color=int(lookup(members, "fTitleColor", 1)),
         line_color=int(lookup(members, "fAxisColor", 1)),
+        changed=tuple(lookup(members, "_changed_labels", ())),
         bits=frozenset(name for name, bit in BITS.items() if bits & bit),
         **placed,
     )
@@ -94,6 +96,12 @@ def _chopt(ndiv: int, grid: bool, log: bool) -> str:
     return "SDH" + ("N" if ndiv < 0 else "") + ("W" if grid else "") + ("G" if log else "")
 
 
+def _opposite(axis: Axis) -> Axis:
+    """The axis again for the frame's other side: with no title, and its names outside."""
+    names = axis.names
+    return replace(axis, title="", names=None if names is None else names._replace(far=True))
+
+
 def dress_axes(scene: Scene, source: Any) -> None:
     """The frame's axes, and their twins on the far sides when the pad asks for them."""
     pad = scene.pad
@@ -108,23 +116,26 @@ def dress_axes(scene: Scene, source: Any) -> None:
         px, py = scene.pixel(u, v)
         return nint(px), nint(py)
 
-    xaxis = axis_of(lookup(source, "fXaxis") or {}, x0=x0, y0=y0, x1=x1, y1=y0,
-                    wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels)  # fmt: skip
+    across, up = (lookup(source, name) or {} for name in ("fXaxis", "fYaxis"))
+    xaxis = axis_of(across, x0=x0, y0=y0, x1=x1, y1=y0,
+                    wmin=xmin, wmax=xmax, grid_length=y1 - y0, pad=scene.pixels,
+                    names=names_of(scene, across, (x1 - x0) * scene.pixels[0]))  # fmt: skip
     ndiv = _divisions(xaxis.ndiv, scene)
     xaxis = replace(xaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridx, pad.logx))
     _paint(scene, xaxis, pixel)
     if tickx:
         twin = xaxis.chopt.replace("W", "z") + "-" + ("U" if tickx < 2 else "")
-        _paint(scene, replace(xaxis, y0=y1, y1=y1, chopt=twin, title=""), pixel)
-    yaxis = axis_of(lookup(source, "fYaxis") or {}, x0=x0, y0=y0, x1=x0, y1=y1,
-                    wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels)  # fmt: skip
+        _paint(scene, replace(_opposite(xaxis), y0=y1, y1=y1, chopt=twin), pixel)
+    yaxis = axis_of(up, x0=x0, y0=y0, x1=x0, y1=y1,
+                    wmin=ymin, wmax=ymax, grid_length=x1 - x0, pad=scene.pixels,
+                    names=names_of(scene, up, (y1 - y0) * scene.pixels[1]))  # fmt: skip
     ndiv = yaxis.ndiv
     yaxis = replace(yaxis, ndiv=abs(ndiv), chopt=_chopt(ndiv, gridy, pad.logy))
     _paint(scene, yaxis, pixel)
     if ticky:
         twin = yaxis.chopt.replace("W", "z") + ("U" if ticky < 2 else "+L")
         size = -yaxis.tick_size if ticky < 2 else yaxis.tick_size
-        _paint(scene, replace(yaxis, x0=x1, x1=x1, chopt=twin, title="", tick_size=size), pixel)
+        _paint(scene, replace(_opposite(yaxis), x0=x1, x1=x1, chopt=twin, tick_size=size), pixel)
 
 
 def _paint(scene: Scene, axis: Axis, pixel: Any) -> None:

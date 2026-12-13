@@ -29,6 +29,51 @@ __all__ = [
 ]
 
 
+#: What ROOT's ``TVirtualX`` is asked to do and does not, for it draws on nothing: each is an
+#: empty function there, which a window system's own class fills in. One that hands values back
+#: through its arguments is not among them.
+DONE_TO_NOTHING = (
+    "BeginModalSessionFor Bell ChangeActivePointerGrab ChangeGC ChangeProperties "
+    "ChangeProperty ChangeWindowAttributes ClearArea ClearWindow ClearWindowW CloseDisplay "
+    "ClosePixmap CloseWindow ConvertPrimarySelection ConvertSelection CopyArea CopyGC "
+    "CopyPixmap CopyPixmapW DeleteFont DeleteGC DeleteImage "
+    "DeleteOpenGLContext DeletePictureData DeletePixmap DeleteProperty DestroyRegion "
+    "DestroySubwindows DestroyWindow DispatchClientMessage DrawBox DrawBoxW DrawCellArray "
+    "DrawFillArea DrawFillAreaW DrawLine DrawLineW DrawLinesSegments DrawLinesSegmentsW "
+    "DrawPolyLine DrawPolyLineW DrawPolyMarker DrawPolyMarkerW DrawRectangle DrawSegments "
+    "DrawString DrawText DrawTextW FillPolygon FillRectangle FlushOpenGLBuffer FreeColor "
+    "FreeFontNames FreeFontStruct GrabButton GrabKey GrabPointer IconifyWindow "
+    "IntersectRegion LowerWindow MapGCFont MapRaised MapSubwindows MoveResizeWindow "
+    "MoveWindow PutImage PutPixel RaiseWindow RemoveWindow ReparentWindow RescaleWindow "
+    "ResizeWindow SelectInput SelectPixmap SelectWindow SendEvent SetAttFill SetAttLine "
+    "SetAttMarker SetAttText SetCharacterUp SetClassHints SetClipOFF SetClipRectangles "
+    "SetClipRegion SetDNDAware SetDashes SetDoubleBufferOFF SetDoubleBufferON SetDrawMode "
+    "SetDrawModeW SetForeground SetIconName SetIconPixmap SetInputFocus SetKeyAutoRepeat "
+    "SetLineType SetMWMHints SetOpacity SetOpacityW SetPrimarySelectionOwner SetRGB "
+    "SetTextMagnitude SetTypeList SetWMPosition SetWMSize SetWMSizeHints SetWMState "
+    "SetWMTransientHint SetWindowBackground SetWindowBackgroundPixmap SetWindowHint "
+    "SetWindowName ShapeCombineMask SubtractRegion Sync UnionRectWithRegion UnionRegion "
+    "UnmapWindow Update UpdateWindow UpdateWindowW WMDeleteNotify Warp WritePixmap XorRegion"
+)
+
+#: What it is asked for and has none of - a window, a font, a graphics context, an atom - which
+#: it answers with the number 0.
+ASKED_OF_NOTHING = (
+    "AddPixmap AddWindow CreateBitmap CreateCursor CreateGC CreateImage CreateOpenGLContext "
+    "CreateOpenGLWindow "
+    "CreatePictureFromData CreatePictureFromFile CreatePixmap CreatePixmapFromData "
+    "CreateRegion CreateWindow EmptyRegion EqualRegion EventsPending ExecCommand FindRWindow "
+    "GetColormap GetCurrentOpenGLContext GetCurrentWindow GetDefaultRootWindow GetDepth "
+    "GetDoubleBuffer GetFontAscent GetFontDescent GetFontHandle GetFontStruct GetGCFont "
+    "GetInputFocus GetNativeEvent GetParent GetPixel GetPrimarySelectionOwner GetScreen "
+    "GetTextMagnitude GetVisual GetWindowContext GetWindowID HasTTFonts Init InitWindow "
+    "InternAtom IsDNDAware KeysymToKeycode LoadQueryFont MakeOpenGLContextCurrent "
+    "NeedRedraw OpenDisplay OpenPixmap PointInRegion PolygonRegion ReadGIF "
+    "ReadPictureDataFromFile ResizePixmap SetSelectionOwner SetTextFont "
+    "WriteGIF"
+)
+
+
 class TVirtualX:
     """``TVirtualX``: the window system's interface, as much of it as a batch run needs."""
 
@@ -72,8 +117,42 @@ class TVirtualX:
     def Flush(self, *arguments: Any) -> None:
         """``Flush``: nothing was drawn, so nothing to flush."""
 
+    def IsCmdThread(self) -> bool:
+        """``IsCmdThread``: the thread asking is the one that draws, there being no other."""
+        return True
+
+    def TextWidth(self, *arguments: Any) -> int:
+        """``TextWidth``: ROOT's own answer with no font to measure by, 5 for any text."""
+        return 5
+
+    def ScreenWidthMM(self) -> int:
+        """``ScreenWidthMM``: ROOT's own answer with no screen, one 400 mm wide."""
+        return 400
+
+    def SupportsExtension(self, *arguments: Any) -> int:
+        """``SupportsExtension``: -1, that there is no server to ask."""
+        return -1
+
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.GetName()}>"
+
+
+def _nothing(name: str, answer: Any) -> Any:
+    """``TVirtualX``'s own member function ``name``, which does nothing and answers ``answer``."""
+
+    def asked(self: TVirtualX, *arguments: Any) -> Any:
+        del self, arguments
+        return answer
+
+    asked.__name__ = name
+    return asked
+
+
+for _name in DONE_TO_NOTHING.split():
+    setattr(TVirtualX, _name, _nothing(_name, None))
+for _name in ASKED_OF_NOTHING.split():
+    setattr(TVirtualX, _name, _nothing(_name, 0))
+del _name
 
 
 class BatchVirtualX(TVirtualX):

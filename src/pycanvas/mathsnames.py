@@ -7,6 +7,15 @@ bracket - since TeX spaces a formula by the classes of what stands side by
 side. These are those names and classes. A letter is italic and a digit
 upright; a font command's letters come from Unicode's own mathematical
 alphabets, the few that were in Unicode before those looked up apart.
+
+The tables of names are regrouped from two of that library's headers, as
+ROOT 6.40.04 carries them: ``mathglyphstd.h`` and ``mathopstd.h``, in
+``graf2d/mathtext``. They are copyright (C) 2008-2012 Yue Shi Lai, and were
+published under the GNU Lesser General Public License, version 2.1 or any
+later one, which is ROOT's licence too. That licence lets them be passed on
+under this package's, the GNU General Public License, version 3 or later.
+They were changed in December 2026: put together by class and by face, as
+Python.
 """
 
 from __future__ import annotations

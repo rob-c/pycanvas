@@ -12,6 +12,7 @@ front to the back.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -19,7 +20,9 @@ from typing import Any
 from .lego import EPS, MovingScreen, Point, Segment
 from .view3d import RAD, View3D
 
-__all__ = ["back_box", "box_corners", "draw_face", "front_box", "lego_cells", "surface_cells"]
+__all__ = ["back_box", "box_corners", "draw_face", "draw_hidden_levels", "front_box",
+           "lego_blocks", "lego_cells", "level_lines", "surface_cells",
+           "surface_squares"]  # fmt: skip
 
 #: The back walls' corners, as ``BackBox`` numbers them.
 BACK = ((1, 4, 8, 5), (4, 3, 7, 8))
@@ -137,11 +140,13 @@ def front_box(screen: MovingScreen) -> list[list[tuple[float, float]]]:
     return [[(corners[k - 1][0], corners[k - 1][1]) for k in face] for face in FRONT]
 
 
-def _order(view: Any, nx: int, ny: int) -> tuple[range, range]:
-    """The cells from the front to the back: the order ``LegoCartesian`` walks them for ``FB``."""
+def _order(view: Any, nx: int, ny: int, towards: bool) -> tuple[range, range]:
+    """The cells from the front to the back: the order ``LegoCartesian`` walks them for ``FB``.
+    The other way, ``towards`` the eye, is ``BF``'s."""
     incrx = -1 if view.tnorm[8] < 0 else 1
     incry = -1 if view.tnorm[9] < 0 else 1
-    incrx, incry = -incrx, -incry
+    if not towards:
+        incrx, incry = -incrx, -incry
     xs = range(1, nx + 1) if incrx == 1 else range(nx, 0, -1)
     ys = range(1, ny + 1) if incry == 1 else range(ny, 0, -1)
     return xs, ys
@@ -153,43 +158,76 @@ def _sides(view: Any) -> tuple[bool, ...]:
     return (y < 0, x > 0, y > 0, x < 0, z < 0, z > 0)
 
 
-def lego_cells(screen: MovingScreen, nx: int, ny: int, cell: Callable[[int, int], Any],
+#: A bin's block on its side of the box: its corners, and its bottom and top. ``None`` is a
+#: bin that is not drawn.
+Block = tuple[list[tuple[float, float]], tuple[float, float]]
+
+
+def lego_cells(screen: MovingScreen, nx: int, ny: int, cell: Callable[[int, int], Block | None],
                look: tuple[int, int, int]) -> None:  # fmt: skip
-    """``LegoCartesian``: each bin a block from ``zmin`` to its content, its seen faces drawn."""
-    xs, ys = _order(screen.view, nx, ny)
-    seen = _sides(screen.view)
+    """``LEGO``: each bin's block, its seen faces drawn where nothing before hides them."""
+    for _side, points in lego_blocks(screen.view, nx, ny, cell, towards=False):
+        draw_face(screen, points, None, look)
+
+
+def lego_blocks(view: Any, nx: int, ny: int, cell: Callable[[int, int], Block | None],
+                towards: bool) -> Iterator[tuple[int, list[Point]]]:  # fmt: skip
+    """``LegoCartesian``: each bin a block from ``zmin`` to its content, as the faces of it
+    that face the eye - each with which it is: -y, +x, +y, -x, the bottom, the top."""
+    xs, ys = _order(view, nx, ny, towards)
+    seen = _sides(view)
     for iy in ys:
         for ix in xs:
-            corners, (bottom, top) = cell(ix, iy)
+            block = cell(ix, iy)
+            if block is None:
+                continue
+            corners, (bottom, top) = block
             low = [(x, y, bottom) for x, y in corners]
             high = [(x, y, top) for x, y in corners]
-            for side in _block_faces(low, high, seen, bottom != top):
-                draw_face(screen, side, None, look)
+            yield from _block_faces(low, high, seen, bottom != top)
 
 
 def _block_faces(low: list[Point], high: list[Point], seen: tuple[bool, ...],
-                 sided: bool) -> Iterator[list[Point]]:  # fmt: skip
+                 sided: bool) -> Iterator[tuple[int, list[Point]]]:  # fmt: skip
     """A block's faces in ``LegoCartesian``'s order: sides if it has height, bottom, top."""
     for i in range(4 if sided else 0):
         if seen[i]:
             j = (i + 1) % 4
-            yield [low[i], low[j], high[j], high[i]]
+            yield i, [low[i], low[j], high[j], high[i]]
     if seen[4]:
-        yield [low[3], low[2], low[1], low[0]]
+        yield 4, [low[3], low[2], low[1], low[0]]
     if seen[5]:
-        yield high
+        yield 5, high
 
 
 def surface_cells(screen: MovingScreen, nx: int, ny: int,
-                  cell: Callable[[int, int], list[Point]],
+                  cell: Callable[[int, int], list[Point] | None],
                   look: tuple[int, int, int]) -> None:  # fmt: skip
-    """``SurfaceCartesian``: each square between four bins' middles, level lines and all.
-
-    The squares are drawn from the front to the back.
-    """
-    xs, ys = _order(screen.view, nx, ny)
+    """``SURF``: each square's level lines and edges, where nothing before hides them."""
     color, width, _style = look
+    for _ix, _iy, points in surface_squares(screen.view, nx, ny, cell, towards=False):
+        draw_face(screen, points, [p[2] for p in points], look, (color, width, DOTTED))
+
+
+def surface_squares(view: Any, nx: int, ny: int, cell: Callable[[int, int], list[Point] | None],
+                    towards: bool) -> Iterator[tuple[int, int, list[Point]]]:  # fmt: skip
+    """``SurfaceCartesian``: each square between four bins' middles, and which it is."""
+    xs, ys = _order(view, nx, ny, towards)
     for iy in ys:
         for ix in xs:
             points = cell(ix, iy)
-            draw_face(screen, points, [p[2] for p in points], look, (color, width, DOTTED))
+            if points is not None:
+                yield ix, iy, points
+
+
+def draw_hidden_levels(screen: MovingScreen, points: list[Point],
+                       look: tuple[int, int, int]) -> None:  # fmt: skip
+    """``DrawFaceMove3``: the level lines of a square's two triangles where nothing hides them,
+    without its edges, which still widen the screen."""
+    ring = [*points, points[0]]
+    for at in (0, 2):
+        part = ring[at : at + 3]
+        for a, b in level_lines(screen, part, [p[2] for p in part]):
+            _segments(screen, a, b, look)
+    for a, b in itertools.pairwise(ring):
+        screen.cover(a, b)

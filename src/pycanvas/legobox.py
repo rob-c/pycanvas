@@ -21,7 +21,8 @@ import numpy as np
 from .frame import shown_bins
 from .lego import Segment
 from .legofaces import BACK, FRONT, box_corners, level_lines
-from .legoplot import PHI, THETA, _axes, _draw_segments, _Pad
+from .legofill import draw_segments
+from .legoplot import PHI, THETA, _axes, _Pad
 from .limits import optimize
 from .model import lookup
 from .raster import add_line
@@ -192,7 +193,7 @@ def paint_h3_boxes(scene: Scene, h: Any, option: str) -> None:
     view = _view_of(scene, h)
     pad = _Pad(scene, view.pad_range(scene.pad.margins))
     iso = "ISO" in option.upper()
-    _draw_segments(pad, _inside(view, RasterScreen(), h, iso))
+    draw_segments(pad, _inside(view, RasterScreen(), h, iso))
     if iso:
         _isosurface(scene, pad, view, h)
     corners = [view.to_ndc(p) for p in box_corners(view)]

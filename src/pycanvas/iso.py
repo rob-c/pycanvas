@@ -15,13 +15,13 @@ tetrahedra, which finds the same surface through slightly other triangles.
 
 from __future__ import annotations
 
-import colorsys
 import itertools
 import math
 from typing import Any
 
 import numpy as np
 
+from .hls import relit
 from .view3d import View3D
 
 __all__ = ["iso_polygons"]
@@ -115,9 +115,7 @@ def luminosity(view: View3D, normal: np.ndarray[Any, Any]) -> float:
 
 def shades(rgb: tuple[float, float, float]) -> list[tuple[float, float, float]]:
     """``PaintH3Iso``'s 28 shades of the fill colour: its hue and saturation, lightness 0.4 up."""
-    hue, _light, saturation = colorsys.rgb_to_hls(*rgb)
-    step = 0.5 / SHADES
-    return [colorsys.hls_to_rgb(hue, 0.4 + index * step, saturation) for index in range(SHADES)]
+    return [relit(rgb, 0.4 + index * (0.5 / SHADES)) for index in range(SHADES)]
 
 
 def _band(points: list[Any], values: list[float], low: float, high: float) -> list[Any]:

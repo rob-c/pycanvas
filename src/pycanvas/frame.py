@@ -35,6 +35,8 @@ __all__ = ["open_axes", "dress", "extent", "owner", "shown_bins"]
 
 #: What ``TAttAxis`` gives an axis never styled: label and title size, tick length.
 LABEL_SIZE, TITLE_SIZE, TICK_LENGTH = 0.035, 0.035, 0.03
+#: What ``InheritsFrom(TPaveText::Class())`` is true of, among what a pad holds.
+TITLE_PAVES = frozenset({"TPaveText", "TPavesText", "TPaveStats", "TDiamond"})
 #: ``TH1::kNoTitle``: the bit of a histogram drawn with no title.
 NO_TITLE = 1 << 17
 #: Where ``gStyle`` puts a title a pad was saved without: its middle top, and its size.
@@ -190,13 +192,20 @@ def _painted_title(obj: Any) -> str:
     return str(getattr(obj, "title", "") or "")
 
 
+def _has_title(pad: Any) -> bool:
+    """Whether the pad holds a pave named ``title``, as ``PaintTitle`` looks for one: that is
+    then its title, even if it is empty, which is how a macro draws a pad without one."""
+    return any(getattr(one, "classname", "") in TITLE_PAVES and one.name == "title"
+               for one, _option in pad.primitives)  # fmt: skip
+
+
 def default_title(scene: Scene) -> None:
     """The title ``gStyle`` draws for a pad saved without its own ``title`` pave."""
     if scene.owner is None or scene.pad.painted:
         return
     obj = scene.owner[0]
     title = _painted_title(obj)
-    if not title or int(lookup(obj, "fBits", 0) or 0) & NO_TITLE:
+    if not title or int(lookup(obj, "fBits", 0) or 0) & NO_TITLE or _has_title(scene.pad):
         return
     from .latex import paint_latex
 

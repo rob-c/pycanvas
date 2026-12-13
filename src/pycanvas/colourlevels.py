@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from pyhist.hist import Histogram
 from pyhist.profile import Profile
+from pymaths.contraction import fmuladd
 
 from .boxes import add_boxes
 from .extents import shown_bins
@@ -30,6 +31,8 @@ __all__ = ["CONTOURS", "Cells", "Levels", "cells_of", "levels_of", "paint_cells"
 UNSET = -1111
 #: ``TH1::kUserContour``: the bit of a histogram told its levels, and not how many.
 USER_CONTOUR = 1 << 10
+#: The first level ``TF2::SetContour`` keeps of a function told only how many to have.
+UNSET_LEVEL = -9999
 #: ``gStyle``'s ``fNumberContours``.
 CONTOURS = 20
 
@@ -84,8 +87,8 @@ class Levels(NamedTuple):
         """Where each level starts: ``TH1::SetContour``'s, evenly up the scale, or as told."""
         if self.user:
             return list(self.user)
-        low, high = self.low, self.high
-        return [low + (high - low) / self.number * at for at in range(self.number)]
+        step = (self.high - self.low) / self.number
+        return [fmuladd(step, at, self.low) for at in range(self.number)]
 
 
 def cells_of(obj: Any, layer: Any) -> Cells:

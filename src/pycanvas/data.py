@@ -41,7 +41,15 @@ from pymultiplot.backends.withmatplotlib import DRAWN
 from pymultiplot.model import Contour, Curve, Dots, Frame, Labels, Mesh, Picture
 
 from . import errors as _errors
-from .colourlevels import CONTOURS, Levels, cells_of, levels_of, paint_cells
+from .colourlevels import (
+    CONTOURS,
+    UNSET_LEVEL,
+    USER_CONTOUR,
+    Levels,
+    cells_of,
+    levels_of,
+    paint_cells,
+)
 from .contour import paint_contour_lines
 from .contourfill import paint_contour_areas, paint_contour_bands
 from .datapaint import PAINTED, paint_zone, pixels_of
@@ -320,7 +328,7 @@ def _stats_made(scene: Scene, obj: Any, option: str) -> bool:
 def paint_histogram(scene: Scene, h: Histogram, option: str) -> None:
     """A histogram by its draw option, with its stats box: in three dimensions for ``LEGO``
     and ``SURF``, and a histogram of three as its boxes or its isosurface."""
-    from .legoplot import paint_three_d, three_d_kind
+    from .legoplot import three_d_kind
 
     upper = option.upper()
     if "AXIS" in upper:
@@ -333,14 +341,21 @@ def paint_histogram(scene: Scene, h: Histogram, option: str) -> None:
             return
         scene.solid = True
         paint_h3_boxes(scene, h, option)
-    elif len(h.axes) == 2 and three_d_kind(option) and "SAME" not in upper:
+    elif len(h.axes) == 2 and three_d_kind(option):
         scene.solid = True
-        paint_three_d(scene, h, option)
-        if "Z" in histogram_option(option):
-            _scale_beside(scene, h, np.asarray(h.values(), float))
+        _in_depth(scene, h, option)
     else:
         _paint(scene, h, option)
     _stats(scene, h, option)
+
+
+def _in_depth(scene: Scene, h: Histogram, option: str) -> None:
+    """``LEGO`` or ``SURF``, with ``Z`` and the scale of its colours beside it."""
+    from .legoplot import paint_three_d
+
+    paint_three_d(scene, h, option)
+    if "Z" in histogram_option(option):
+        _scale_beside(scene, h, np.asarray(h.values(), float))
 
 
 def _boxed(upper: str) -> bool:
@@ -379,11 +394,11 @@ def paint_stack(scene: Scene, stack: Stack, option: str) -> None:
 def paint_function(scene: Scene, f: Function, option: str) -> None:
     """A ``TF1`` as a line over its range, a ``TF2`` as its contours - or, ``LEGO`` or
     ``SURF``, as ``TF2::Paint`` draws it: the histogram of it it fills, in its attributes."""
-    from .legoplot import paint_three_d, three_d_kind
+    from .legoplot import three_d_kind
 
-    if f.dimensions == 2 and three_d_kind(option) and "SAME" not in option.upper():
+    if f.dimensions == 2 and three_d_kind(option):
         scene.solid = True
-        paint_three_d(scene, function_surface(f), option)
+        _in_depth(scene, function_surface(f), option)
         return
     _paint(scene, f, option)
 
@@ -407,8 +422,10 @@ def function_surface(f: Function) -> Histogram:
     for name in ("TAttLine", "TAttFill", "TAttMarker", "fMinimum", "fMaximum"):
         core[name] = copy.deepcopy(f._f1[name])
     contour = f.members.get("fContour")
-    if contour is not None and len(contour) and contour[0] != -9999:
+    if contour is not None and len(contour):
         core["fContour"] = np.asarray(contour, dtype=np.float64)
+        if contour[0] != UNSET_LEVEL:
+            core["TNamed"]["fBits"] = USER_CONTOUR
     return made
 
 

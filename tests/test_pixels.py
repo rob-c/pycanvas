@@ -168,7 +168,8 @@ def test_a_web_page_centres_a_text_on_half_the_height_of_an_x(font):
                     {"font": font, "size": 0.4, "color": 1, "align": 22, "angle": 0.0})  # fmt: skip
         dark = np.where((_shown(scene)[:, :, 0] < 128).any(axis=1))[0]
         low[paged] = int(dark[-1])
-    assert low[True] == pytest.approx(50 + 0.26 * 37, abs=1.0)
+    # to the pixel, and one more where another FreeType shades a letter's last row lighter
+    assert low[True] == pytest.approx(50 + 0.26 * 37, abs=2.0)
     assert low[False] >= low[True] + 2
 
 

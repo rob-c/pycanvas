@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import math
+import unicodedata
 import warnings
 from typing import Any
 
@@ -88,11 +89,13 @@ def glyphs(
     ``pixels`` is the size ROOT measures in, of which 0.985 is drawn.
     """
     em = fonts.draw_em(pixels)
-    shown = symbol_text(text, font)
+    shown = fonts.known(int(font), symbol_text(text, font))
     if em <= 0 or not shown.strip():
         return None
     across, up = _alignment(fonts.extent(shown, int(font), em), align, angle)
     x, y = nint(at[0]) - across, nint(at[1]) + up
+    if len(shown) == 1 and unicodedata.combining(shown):
+        return _mark(scene, shown, (x, y), int(font), em, color, angle)
     drawn = _glyph_text()(
         x,
         y,
@@ -110,6 +113,27 @@ def glyphs(
     )
     scene.ax.add_artist(drawn)
     return drawn
+
+
+def _mark(
+    scene: Scene, text: str, at: tuple[int, int], font: int, em: int, color: Any, angle: float
+) -> Any:
+    """An accent drawn by itself, as its outline.
+
+    A matplotlib that shapes its text puts a dotted circle under an accent
+    that has no letter before it; ROOT, which sets its accents apart from
+    what they are on, draws the one glyph it asked FreeType for.
+    """
+    from matplotlib.patches import PathPatch
+    from matplotlib.transforms import Affine2D
+
+    scale, turn = em / fonts.OUTLINE, math.radians(-angle)
+    placed = Affine2D().scale(scale, -scale).rotate(turn).translate(*at)
+    made = PathPatch(
+        fonts.outline(text, font), transform=placed + scene.display, color=color, linewidth=0.0,
+        antialiased=True, clip_on=False, zorder=scene.layer(),
+    )  # fmt: skip
+    return scene.ax.add_artist(made)
 
 
 #: What matplotlib says of a letter a face has no glyph for, which it asks the Symbol font

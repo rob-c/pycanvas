@@ -16,6 +16,7 @@ from typing import Any
 import numpy as np
 
 from .latex import paint_latex
+from .mathstext import paint_maths
 from .model import Primitive, lookup
 from .scene import Scene
 from .text import glyphs, pixel_size
@@ -73,6 +74,12 @@ def text(scene: Scene, prim: Primitive, _option: str) -> None:
 def latex(scene: Scene, prim: Primitive, _option: str) -> None:
     """A ``TLatex``: the string, with ROOT's ``#`` mathematics translated."""
     _text(scene, prim, latex=True)
+
+
+def maths(scene: Scene, prim: Primitive, _option: str) -> None:
+    """A ``TMathText``: the string as TeX's mathematics."""
+    at = canvas_point(scene, float(prim.get("fX", 0.0)), float(prim.get("fY", 0.0)), prim.ndc)
+    paint_maths(scene, str(prim.get("fTitle", "")), at, scene.attributes(prim))
 
 
 def _ends(prim: Primitive) -> tuple[list[float], list[float]]:
@@ -385,6 +392,7 @@ def crown(scene: Scene, prim: Primitive, _option: str) -> None:
 SHAPES = {
     "TText": text,
     "TLatex": latex,
+    "TMathText": maths,
     "TLine": line,
     "TArrow": arrow,
     "TBox": box,

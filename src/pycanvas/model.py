@@ -69,6 +69,7 @@ PRIMITIVES = (
     "TLegendEntry",
     "TText",
     "TLatex",
+    "TMathText",
     "TLine",
     "TArrow",
     "TBox",

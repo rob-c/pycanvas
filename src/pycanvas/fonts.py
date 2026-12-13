@@ -2,8 +2,9 @@
 
 ROOT draws text in a picture with FreeType, from fonts it ships: font 4x is
 TeX Gyre Heros, a Helvetica, 1x, 2x, 3x and 13x the FreeSerif Times, 8x to
-11x FreeMono's Courier, and 12x and 15x Symbol, whose Greek letters sit
-where the Latin ones would. None of those is taken from ROOT here; each is
+11x FreeMono's Courier, 12x and 15x Symbol, whose Greek letters sit
+where the Latin ones would, 16x to 28x STIX in all its sizes, and 29x a
+face of Chinese and Japanese. None of those is taken from ROOT here; each is
 the first installed of a list of faces with the same widths - TeX Gyre
 Heros, Nimbus Sans, Helvetica, Arial, Liberation Sans, then matplotlib's
 own DejaVu Sans, which is always there and a little wider - and Symbol is
@@ -24,13 +25,14 @@ whole pixels.
 from __future__ import annotations
 
 import functools
+import unicodedata
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
 
-__all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "measure_em",
-           "properties"]  # fmt: skip
+__all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "known", "measure_em",
+           "metrics", "outline", "properties"]  # fmt: skip
 
 #: FreeType's scale in ``TTF::SetTextSize``: a size's pixels to an em's.
 TTF_SCALE = 0.93376068
@@ -55,6 +57,11 @@ MONO = (
 #: The faces ROOT's Symbol font is drawn in: a Symbol of Adobe's widths if one is
 #: installed, else matplotlib's own STIX, its Greek a Times's.
 SYMBOL = ("Symbol", "Standard Symbols PS", "STIXGeneral")
+#: The faces of Chinese, Japanese and Korean, for ROOT's 29x, Droid Sans Fallback.
+CJK = (
+    "Droid Sans Fallback", "Arial Unicode MS", "WenQuanYi Zen Hei", "WenQuanYi Micro Hei",
+    "Hiragino Sans GB", "AppleGothic", "DejaVu Sans",
+)  # fmt: skip
 #: Each ``fTextFont // 10``: the faces it may be, and whether italic and bold.
 FONTS: dict[int, tuple[tuple[str, ...], bool, bool]] = {
     0: (SANS, False, True),
@@ -73,7 +80,20 @@ FONTS: dict[int, tuple[tuple[str, ...], bool, bool]] = {
     13: (SERIF, False, False),
     14: (SANS, False, False),
     15: (SYMBOL, True, False),
-}
+    **{
+        16 + at: ((family,), italic, bold)
+        for at, (family, italic, bold) in enumerate((
+            ("STIXGeneral", False, False), ("STIXGeneral", True, False),
+            ("STIXGeneral", False, True), ("STIXGeneral", True, True),
+            ("STIXSizeOneSym", False, False), ("STIXSizeOneSym", False, True),
+            ("STIXSizeTwoSym", False, False), ("STIXSizeTwoSym", False, True),
+            ("STIXSizeThreeSym", False, False), ("STIXSizeThreeSym", False, True),
+            ("STIXSizeFourSym", False, False), ("STIXSizeFourSym", False, True),
+            ("STIXSizeFiveSym", False, False),
+        ))
+    },
+    29: (CJK, False, False),
+}  # fmt: skip
 #: The files a face may be read from: TrueType, which every matplotlib embeds in a PDF.
 TRUETYPE = (".ttf", ".ttc")
 #: The TrueType file a font id is drawn from, by ``fTextFont // 10``: what
@@ -197,6 +217,16 @@ def face_of(code: int, text: str) -> str:
     return next((path for path in map(_fallback, SYMBOL_FALLBACKS) if _has(path, text)), own)
 
 
+@functools.lru_cache(maxsize=4096)
+def known(code: int, text: str) -> str:
+    """``text`` without the characters its face has no glyph for, which ROOT leaves out.
+
+    matplotlib draws a box in the place of each.
+    """
+    font = _font(face_of(code, text))
+    return "".join(char for char in text if font.get_char_index(ord(char)))
+
+
 def properties(code: int, text: str = "") -> Any:
     """The ``FontProperties`` matplotlib draws ``text`` in ``fTextFont`` ``code`` with."""
     from matplotlib.font_manager import FontProperties
@@ -213,6 +243,57 @@ def measure_em(pixels: float) -> int:
 def draw_em(pixels: float) -> int:
     """The em ``TASImage::DrawText`` draws text ``pixels`` big at: 0.985 of it, measured."""
     return measure_em(float(np.float32(pixels) * np.float32(DRAW_SCALE)))
+
+
+class Metrics(NamedTuple):
+    """A glyph's box in ems, as its font has it: no hinting, and no size chosen yet."""
+
+    left: float
+    bottom: float
+    right: float
+    top: float
+    advance: float
+
+
+#: How far right of its origin, in ems, ROOT's STIX draws an accent that matplotlib's, a
+#: later release of it, draws left of it: upright and italic, and bold.
+ASIDE = {16: 0.48, 17: 0.48, 18: 0.51, 19: 0.51}
+
+
+def _aside(char: str, code: int) -> float:
+    """How far ``char`` is moved to be where ROOT's own release of its face has it."""
+    return ASIDE.get(int(code) // 10, 0.0) if unicodedata.combining(char) else 0.0
+
+
+@functools.lru_cache(maxsize=4096)
+def metrics(char: str, code: int) -> Metrics:
+    """``char``'s box in ``fTextFont`` ``code``; one the face has not got is its empty box."""
+    from matplotlib import ft2font
+
+    flags = getattr(ft2font, "LoadFlags", None)
+    unscaled = flags.NO_SCALE if flags is not None else ft2font.LOAD_NO_SCALE
+    font = _font(face_of(code, char))
+    glyph = font.load_glyph(font.get_char_index(ord(char)), unscaled)
+    em, top = font.units_per_EM, glyph.horiBearingY
+    left = glyph.horiBearingX / em + _aside(char, code)
+    return Metrics(left, (top - glyph.height) / em, left + glyph.width / em, top / em,
+                   glyph.horiAdvance / em)  # fmt: skip
+
+
+#: The em :func:`outline` draws a glyph at.
+OUTLINE = 1000
+
+
+@functools.lru_cache(maxsize=1024)
+def outline(char: str, code: int) -> Any:
+    """``char``'s outline in ``fTextFont`` ``code``, :data:`OUTLINE` units to the em, ``y`` up."""
+    from matplotlib.path import Path
+
+    font = _font(face_of(code, char))
+    font.set_size(float(OUTLINE), 72.0)
+    font.load_char(ord(char), _flags()[0])
+    corners, codes = font.get_path()
+    return Path(corners + np.array([_aside(char, code) * OUTLINE, 0.0]), codes)
 
 
 def _flags() -> tuple[Any, Any]:

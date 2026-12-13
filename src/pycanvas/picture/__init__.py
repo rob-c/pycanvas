@@ -22,10 +22,12 @@ from .files import read, write, xpm
 from .gradient import ACROSS, DOWN, FALLING, RISING, gradient
 from .levels import BEST, DRAFT, GOOD, POOR
 from .merge import laid_over, way_named
+from .names import colour_named
 from .scale import scaled
 
 __all__ = [
     "ACROSS", "BEST", "Bevel", "DOWN", "DRAFT", "FALLING", "GOOD", "POOR", "RISING", "Reduced",
-    "bevelled", "cropped", "draw_line", "fill_rectangle", "gradient", "laid_over", "mirrored",
-    "read", "recoloured", "reduced", "scaled", "tiled", "turned", "way_named", "write", "xpm",
+    "bevelled", "colour_named", "cropped", "draw_line", "fill_rectangle", "gradient", "laid_over",
+    "mirrored", "read", "recoloured", "reduced", "scaled", "tiled", "turned",
+    "way_named", "write", "xpm",
 ]  # fmt: skip

@@ -19,9 +19,10 @@ This works out what ROOT draws, as :class:`Painted` segments and labels;
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
+from .axisnames import Names, places
 from .limits import optimize
 
 __all__ = ["Axis", "Label", "Painted", "paint_axis"]
@@ -64,6 +65,8 @@ class Axis:
     #: text)``, the number counted from one - or back from the last label, if negative - and
     #: each attribute left as it is where it is negative, or the text where it is empty.
     changed: tuple[tuple[Any, ...], ...] = ()
+    #: The names of its bins, written instead of numbers, if they have any.
+    names: Names | None = None
 
 
 class Label(NamedTuple):
@@ -554,6 +557,21 @@ def _linear_labels(
         out.labels.append(_exponent_label(axis, geo, text, form.exponent))
 
 
+def _named(axis: Axis, names: Names, out: Painted) -> None:
+    """The names of an axis's bins, each in the middle of its own; one erased has no size."""
+    level = axis.y0 == axis.y1
+    across, up = axis.x1 - axis.x0, axis.y1 - axis.y0
+    away = axis.label_offset * abs(axis.grid_length)
+    for number, name, along, off, align in places(names, level, away):
+        u, v = axis.x0 + along * across, axis.y0 + along * up
+        made = Label(name, u if level else u + off, v + off if level else v, align,
+                     names.angle if level else 0.0, axis.label_font, names.size,
+                     axis.label_color)  # fmt: skip
+        made = _changed(axis, made, number, names.given - 1, number)
+        if made.size:
+            out.labels.append(made)
+
+
 # -- logarithmic axes -------------------------------------------------------------------------
 
 
@@ -760,14 +778,26 @@ def paint_axis(axis: Axis, pixel: Any) -> Painted:
         out.lines.append((axis.x0, axis.y0, axis.x1, axis.y1))
     if axis.ndiv == 0 or axis.wmin == axis.wmax:
         return out
-    text = _label_text(axis, geo, options, log)
     if log:
-        _log_ticks(axis, geo, text, options, out)
+        _log_ticks(axis, geo, _label_text(axis, geo, options, log), options, out)
     else:
-        binning = _optimised(axis, options, log)
-        _ticks(axis, geo, binning, options, out)
-        if _labelled(axis, options):
-            _linear_labels(axis, geo, binning, text, out, options)
+        _divided(axis, geo, options, out)
     if axis.title:
         _title(axis, geo, out)
     return out
+
+
+def _divided(axis: Axis, geo: _Geometry, options: str, out: Painted) -> None:
+    """A linear axis's ticks, and its numbers - or its bins' names, with a division a bin
+    whatever the axis was told."""
+    names = axis.names
+    if names is not None:
+        axis, options = replace(axis, ndiv=len(names.shown)), options + "N"
+    binning = _optimised(axis, options, False)
+    _ticks(axis, geo, binning, options, out)
+    if not _labelled(axis, options):
+        return
+    if names is not None:
+        _named(axis, names, out)
+    else:
+        _linear_labels(axis, geo, binning, _label_text(axis, geo, options, False), out, options)

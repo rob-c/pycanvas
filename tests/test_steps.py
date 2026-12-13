@@ -150,6 +150,15 @@ def test_a_line_of_something_else_is_not_the_histograms_own() -> None:
     assert arranged(made, "e", [fit]) == [fit]
 
 
+def test_bars_with_no_fill_are_black_unless_they_are_hollow(tmp_path: Path) -> None:
+    """``PaintBar`` takes the next colour to the frame's own; a fill style of 0 is an outline."""
+    made = _made(1)
+    made._core["TAttFill"]["fFillColor"], made._core["fMinimum"] = 0, 0.0
+    assert np.all(_drawn([(made, "bar")], tmp_path)[205, 60:260] == 0)
+    made._core["TAttFill"]["fFillStyle"] = 0
+    assert np.any(_drawn([(made, "bar")], tmp_path)[205, 60:260] == 255)
+
+
 def test_a_graphs_bars_are_about_its_points(tmp_path: Path) -> None:
     """``TGraph``'s ``B`` has no bins, nor a width and an offset in them."""
     from pyfit.graph import Graph

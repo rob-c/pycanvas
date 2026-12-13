@@ -124,7 +124,7 @@ FRAME_MEMBERS = {
 }
 
 
-def _frame_style(pad: Pad) -> dict[str, Any]:
+def frame_style(pad: Pad) -> dict[str, Any]:
     """The frame's fill and line: the ``TFrame`` it was drawn with, or else its pad's."""
     frames = [obj for obj, _option in pad.primitives if getattr(obj, "classname", "") == "TFrame"]
     if frames:
@@ -144,7 +144,7 @@ def _frame(scene: Scene) -> None:
 
     from .gradient import shade
 
-    style = _frame_style(scene.pad)
+    style = frame_style(scene.pad)
     fills, _hatch, alpha = styles.fill(style["fFillStyle"])
     if fills:
         backdrop = Rectangle((0, 0), 1, 1, transform=scene.ax.transAxes, zorder=BACKDROP,

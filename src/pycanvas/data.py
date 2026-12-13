@@ -55,6 +55,7 @@ from .contour import paint_contour_lines
 from .contourfill import paint_contour_areas, paint_contour_bands
 from .datapaint import PAINTED, paint_bars, paint_boxes, paint_steps, paint_zone, pixels_of
 from .extents import shown_bins
+from .frame import frame_style
 from .histlayers import arranged, bar_of
 from .latex import paint_latex
 from .legobox import paint_h3_boxes
@@ -270,10 +271,18 @@ def _stepped(scene: Scene, layer: Steps, obj: Any) -> None:
 
 
 def _barred(scene: Scene, layer: Bars, obj: Any) -> None:
-    """A histogram's bars, each ``fBarWidth`` of its bin wide from ``fBarOffset`` along it."""
+    """A histogram's bars, each ``fBarWidth`` of its bin wide from ``fBarOffset`` along it.
+
+    ``PaintBar`` draws none in the colour of the frame behind them, which is what a histogram
+    nobody gave a fill has: it takes the next colour, black.
+    """
     if isinstance(obj, Histogram) and len(layer.values) == obj.axes[0].nbins:
         edges, (offset, wide) = np.asarray(obj.edges(), float), bar_of(obj)
         left = edges[:-1] + offset * np.diff(edges)
+        colour = int(lookup(obj, "fFillColor", 0))
+        if colour == frame_style(scene.pad)["fFillColor"] and lookup(obj, "fFillStyle", 1001):
+            look = layer.look._replace(fill=scene.colors.hexed(colour + 1))
+            layer = layer._replace(look=look)
         layer = layer._replace(left=left, right=left + wide * np.diff(edges))
     paint_bars(scene, layer)
 

@@ -38,14 +38,16 @@ from pyhist.efficiency import Efficiency
 from pyhist.hist import Histogram
 from pymultiplot import picture
 from pymultiplot.backends.withmatplotlib import DRAWN
-from pymultiplot.model import Boxes, Contour, Curve, Dots, Frame, Labels, Mesh, Picture
+from pymultiplot.model import Bars, Boxes, Contour, Curve, Dots, Frame, Labels, Mesh, Picture, Steps
 
 from . import errors as _errors
 from .boxplot import paint_box_plot
 from .colourlevels import CONTOURS, Levels, cells_of, levels_of, paint_cells
 from .contour import paint_contour_lines
 from .contourfill import paint_contour_areas, paint_contour_bands
-from .datapaint import PAINTED, paint_boxes, paint_zone, pixels_of
+from .datapaint import PAINTED, paint_bars, paint_boxes, paint_steps, paint_zone, pixels_of
+from .extents import shown_bins
+from .histlayers import arranged, bar_of
 from .latex import paint_latex
 from .legobox import paint_h3_boxes
 from .model import lookup
@@ -62,6 +64,12 @@ __all__ = ["DATA", "paint_data"]
 TEXT_FONT, TEXT_SIZE, TEXT_LIFT = 62, 0.02, 0.004
 #: The attributes whose colour a canvas may have saved, and the keyword each is.
 COLOURED = (("fLineColor", "color"), ("fMarkerColor", "markercolor"))
+
+
+#: The words of a ``THStack``'s option that are left to its picture.
+PICTURED = ("PFC", "PLC", "PMC")
+#: How much of a bin ``NOSTACKB``'s bars leave empty at each side, and fill between them.
+BESIDE, BARS = 0.03, 0.94
 
 
 # -- a picture, drawn onto the pad -------------------------------------------------
@@ -127,12 +135,15 @@ def _named(obj: Any) -> str:
     return f"{obj.classname} {obj.name!r}"
 
 
-def _draw(scene: Scene, obj: Any, drawn: Picture) -> None:
+def _draw(scene: Scene, obj: Any, drawn: Picture, option: str = "") -> None:
     """The picture's layers onto the pad's axes, whose range and scales stay the pad's."""
     ax = scene.ax
     limits = ax.get_xlim(), ax.get_ylim()
     frame = Frame(logz=scene.pad.logz)
-    for index, layer in enumerate(drawn.layers):
+    layers = list(drawn.layers)
+    if isinstance(obj, Histogram) and len(obj.axes) == 1:
+        layers = arranged(obj, option, layers)
+    for index, layer in enumerate(layers):
         if _painted(scene, layer, obj):
             continue
         DRAWN[type(layer)](ax, layer, frame, drawn.native if index == 0 else {})
@@ -153,7 +164,7 @@ def _paint(scene: Scene, obj: Any, option: str) -> None:
         drawn = picture(obj, _plain(option), _saved_colours(scene, obj))
     scene.shading = _gradient_fill(scene, obj)
     try:
-        _draw(scene, obj, drawn)
+        _draw(scene, obj, drawn, option)
     finally:
         scene.shading = None
 
@@ -242,9 +253,27 @@ def _boxed_bins(scene: Scene, layer: Boxes, obj: Any) -> None:
         paint_boxes(scene, layer)
 
 
+def _stepped(scene: Scene, layer: Steps, obj: Any) -> None:
+    """A histogram's steps, of the bins its axis's range shows and no others."""
+    if isinstance(obj, Histogram) and len(layer.values) == obj.axes[0].nbins:
+        first, last = shown_bins(obj)
+        layer = layer._replace(edges=layer.edges[first : last + 1], values=layer.values[first:last])
+    paint_steps(scene, layer)
+
+
+def _barred(scene: Scene, layer: Bars, obj: Any) -> None:
+    """A histogram's bars, each ``fBarWidth`` of its bin wide from ``fBarOffset`` along it."""
+    if isinstance(obj, Histogram) and len(layer.values) == obj.axes[0].nbins:
+        edges, (offset, wide) = np.asarray(obj.edges(), float), bar_of(obj)
+        left = edges[:-1] + offset * np.diff(edges)
+        layer = layer._replace(left=left, right=left + wide * np.diff(edges))
+    paint_bars(scene, layer)
+
+
 #: The layers the pad paints by what they were made from, as well as by what they are.
 SCALED: tuple[tuple[type, Callable[[Scene, Any, Any], None]], ...] = (
     (Mesh, _shaded), (Contour, _contoured), (Labels, _labelled), (Boxes, _boxed_bins),
+    (Steps, _stepped), (Bars, _barred),
 )  # fmt: skip
 
 
@@ -382,8 +411,58 @@ def paint_multigraph(scene: Scene, mg: MultiGraph, option: str) -> None:
 
 
 def paint_stack(scene: Scene, stack: Stack, option: str) -> None:
-    """A ``THStack``: stacked, the top drawn first so each fill shows, or ``NOSTACK``."""
-    _paint(scene, stack, option)
+    """A ``THStack``: each running sum a histogram drawn over the one it is part of, from the
+    top down, or with ``NOSTACK`` each histogram as it is, in order.
+
+    Each is drawn with the option it was added with, or the stack's: one whose errors are kept
+    shows them unless an option says otherwise. ``NOSTACKB``'s are bars beside one another.
+    Colours taken from the palette and histograms of two dimensions are the picture's.
+    """
+    words = strip_same(option).upper()
+    if not len(stack) or any(word in words for word in PICTURED) or len(stack[0].axes) > 1:
+        _paint(scene, stack, option)
+        return
+    shared, piled = re.sub("NOSTACKB?", "", words), "NOSTACK" not in words
+    for place, (h, own) in enumerate(_in_turn(stack, words)):
+        joined = f"{shared} {strip_same(own)} SAME"
+        if place and piled:
+            _paint(scene, _blank(h), joined)
+        _paint(scene, h, joined)
+
+
+def _in_turn(stack: Stack, words: str) -> list[tuple[Histogram, str]]:
+    """The histograms a stack paints, the first first, and the option each was added with."""
+    options = list(getattr(stack.members.get("fHists"), "options", ())) or [""] * len(stack)
+    if "NOSTACKB" in words:
+        return [(_beside(h, at, len(stack)), "BAR") for at, h in enumerate(stack)]
+    if "NOSTACK" in words:
+        return list(zip(stack, options, strict=True))
+    return list(zip(running_sums(stack), options, strict=True))[::-1]
+
+
+def running_sums(stack: Stack) -> list[Histogram]:
+    """``THStack::GetStack``: each histogram with all those before it added, in its own look."""
+    found: list[Histogram] = []
+    for h in stack:
+        found.append(h + found[-1] if found else h.copy())
+    return found
+
+
+def _beside(h: Histogram, at: int, count: int) -> Histogram:
+    """``h`` as the bar number ``at`` of ``count`` in each bin. ROOT keeps a bar's offset and
+    width as whole thousandths of a bin."""
+    made = h.copy()
+    made.members["fBarOffset"] = int(1000 * (BESIDE + at * BARS / count))
+    made.members["fBarWidth"] = int(1000 * BARS / count)
+    return made
+
+
+def _blank(h: Histogram) -> Histogram:
+    """``h`` filled white, which ``THStack`` draws under each sum but the first: a hatched or a
+    hollow one would show those above it through its own."""
+    made = h.copy()
+    made.members["TAttFill"] = {"fFillColor": 10, "fFillStyle": 1001}
+    return made
 
 
 def paint_function(scene: Scene, f: Function, option: str) -> None:

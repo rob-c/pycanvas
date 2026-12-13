@@ -36,13 +36,13 @@ def axisless(option: str, graph: bool) -> bool:
 
     ``TGraphPainter`` reads any ``I`` in a graph's option so; ``THistPainter``
     a histogram's ``A`` that is no part of a longer word - ``BAR``, ``AXIS``,
-    ``SAME``.
+    ``SAME``, a stack's ``NOSTACK``.
     """
     upper = option.upper()
     if graph:
         return "I" in upper
     rest = upper.replace(" ", "")
-    for word in ("SAMES", "SAME", "AXIS", "BAR", "ARR"):
+    for word in ("NOSTACKB", "NOSTACK", "SAMES", "SAME", "AXIS", "BAR", "ARR"):
         rest = rest.replace(word, " ")
     return "A" in rest
 

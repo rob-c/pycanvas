@@ -33,7 +33,7 @@ from . import errors as _errors
 from .model import Pad, lookup
 from .options import ERRORS, histogram_option
 
-__all__ = ["Extent", "extent", "shown_bins"]
+__all__ = ["Extent", "extent", "reach", "shown_bins"]
 
 #: ``gStyle->GetHistTopMargin()``: the share of a histogram's spread left above and below it.
 TOP_MARGIN = 0.05
@@ -185,7 +185,7 @@ def _points_range(values: Values, log: bool) -> tuple[float, float]:
     return low, high
 
 
-def _reach(values: Values, errors: Any, log: bool) -> tuple[float, float]:
+def reach(values: Values, errors: Any, log: bool) -> tuple[float, float]:
     """``TGraphErrors::ComputeRange`` along one axis: the points, out to their bars' ends.
 
     A bar that reaches down to zero is not followed there on a logarithmic axis: a third of its
@@ -242,8 +242,8 @@ def _graph_extent(g: Graph, pad: Pad) -> Extent:
     if found is None:
         if not len(g.x):
             return 0.0, 0.0, 1.0, 1.0
-        x0, x1 = _graph_x(*_reach(np.asarray(g.x, float), g.xerr, pad.logx), pad.logx)
-        y0, y1 = _graph_y(*_reach(np.asarray(g.y, float), g.yerr, pad.logy), pad.logy)
+        x0, x1 = _graph_x(*reach(np.asarray(g.x, float), g.xerr, pad.logx), pad.logx)
+        y0, y1 = _graph_y(*reach(np.asarray(g.y, float), g.yerr, pad.logy), pad.logy)
         found = x0, y0, x1, y1
     return _limited(g, found)
 
@@ -279,8 +279,8 @@ def _multi_points(graphs: list[Graph], pad: Pad) -> Extent:
     held = [g for g in graphs if len(g.x)]
     if not held:
         return 0.0, 0.0, 1.0, 1.0
-    across = [_reach(np.asarray(g.x, float), g.xerr, pad.logx) for g in held]
-    up = [_reach(np.asarray(g.y, float), g.yerr, pad.logy) for g in held]
+    across = [reach(np.asarray(g.x, float), g.xerr, pad.logx) for g in held]
+    up = [reach(np.asarray(g.y, float), g.yerr, pad.logy) for g in held]
     low, high = _apart(min(end[0] for end in across), max(end[1] for end in across))
     margin = MULTI_MARGIN * (high - low)
     x0, x1 = low - margin, high + margin
@@ -388,8 +388,12 @@ def _stack_extent(stack: Stack, option: str, pad: Pad) -> Extent:
     y0, y1 = _stack_y(heights, _limit(stack, "fMinimum", UNSET), maximum, pad.logy)
     if not pad.logy and _limit(stack, "fMaximum", UNSET) == UNSET:
         y1 = (1 + TOP_MARGIN) * maximum
-    axes = [h.axes[0] for h in stack]
     low, high = _crossed(y0, y1)
+    framing = lookup(stack, "fHistogram")
+    if isinstance(framing, Histogram):  # its axis is what a script sets a range on
+        first, last = _ends(framing, 0)
+        return first, low, last, high
+    axes = [h.axes[0] for h in stack]
     return min(axis.low for axis in axes), low, max(axis.high for axis in axes), high
 
 

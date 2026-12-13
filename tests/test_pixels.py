@@ -170,3 +170,37 @@ def test_a_web_page_centres_a_text_on_half_the_height_of_an_x(font):
         low[paged] = int(dark[-1])
     assert low[True] == pytest.approx(50 + 0.26 * 37, abs=1.0)
     assert low[False] >= low[True] + 2
+
+
+def test_a_web_pages_point_stands_halfway_between_its_bins_whole_pixels():
+    """And its bar is as long on either side; a point with no bar is on the pixel nearest it."""
+    from pycanvas.datapaint import _whole
+
+    centre = np.array([[10.45, 20.5], [31.4, 7.2]])
+    middle, (up, down, left, right) = _whole(
+        centre, np.array([15.2, 3.0]), np.array([25.7, 9.9]),
+        np.array([7.6, 31.4]), np.array([13.3, 31.4]),
+    )  # fmt: skip
+    assert middle.tolist() == [[11, 21], [31, 7]]
+    assert (up.tolist(), down.tolist()) == ([15, 3], [26, 10])
+    assert (left.tolist(), right.tolist()) == ([8, 31], [14, 31])
+
+
+def test_a_web_pages_points_are_painted_on_those_pixels():
+    from pymultiplot.model import Look, Points
+
+    from pycanvas.datapaint import paint_points
+
+    rows = {}
+    for paged in (False, True):
+        scene = _scene(100, 100)
+        scene.pad = SimpleNamespace(margins=(0, 0, 0, 0))
+        scene.paged = paged
+        scene.ax.set_xlim(0, 100)
+        scene.ax.set_ylim(0, 100)
+        half = np.array([2.85])
+        paint_points(scene, Points(x=np.array([10.45]), y=np.array([50.0]), xlow=half, xhigh=half,
+                                   ylow=half * 4, yhigh=half * 4, look=Look(color="black")))
+        rows[paged] = np.where(_shown(scene)[45, :, 0] < 200)[0].tolist()
+    assert rows[True] == [10, 11]  # along the edge between two columns, at 11
+    assert rows[False] == [10]

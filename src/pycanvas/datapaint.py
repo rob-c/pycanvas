@@ -39,6 +39,8 @@ GAP_Y = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1
 #: The fill style an area, band or box is drawn in when it has none: solid.
 SOLID = 1001
 
+Pixels = np.ndarray[Any, Any]
+
 
 def pixels_of(scene: Scene, xs: Any, ys: Any) -> np.ndarray[Any, Any]:
     """Points in the axes' units as the canvas's pixels, ``y`` down, unrounded."""
@@ -236,6 +238,17 @@ def _arms(centre: tuple[float, float], ends: tuple[float, float, float, float],
     return segments
 
 
+def _whole(centre: Pixels, *ends: Pixels) -> tuple[Pixels, list[Pixels]]:
+    """The points and the ends of their bars on whole pixels, as a web page has them: a bin's
+    middle is the one halfway between its edges' pixels, and its bar as long on either side."""
+    ups, downs, lefts, rights = (np.floor(each + 0.5) for each in ends)
+    across = np.where(lefts == rights, np.floor(centre[:, 0] + 0.5),
+                      np.floor((lefts + rights) / 2 + 0.5))  # fmt: skip
+    half = np.floor((rights - lefts) / 2 + 0.5)
+    middle = np.column_stack([across, np.floor(centre[:, 1] + 0.5)])
+    return middle, [ups, downs, across - half, across + half]
+
+
 def paint_points(scene: Scene, layer: Points) -> None:
     """``TGraphPainter::PaintGraphAsymmErrors``: each point in the frame's bars, then its marker."""
     (xmin, xmax), (ymin, ymax) = scene.ax.get_xlim(), scene.ax.get_ylim()
@@ -247,6 +260,8 @@ def paint_points(scene: Scene, layer: Points) -> None:
     downs = pixels_of(scene, x, y - np.asarray(layer.ylow, float))[:, 1]
     lefts = pixels_of(scene, x - np.asarray(layer.xlow, float), y)[:, 0]
     rights = pixels_of(scene, x + np.asarray(layer.xhigh, float), y)[:, 0]
+    if scene.paged:
+        centre, (ups, downs, lefts, rights) = _whole(centre, ups, downs, lefts, rights)
     corner, far = pixels_of(scene, [xmin, xmax], [ymin, ymax])
     frame = (far[1], corner[1], corner[0], far[0])
     gaps = _gaps(layer.look)

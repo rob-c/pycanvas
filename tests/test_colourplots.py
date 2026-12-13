@@ -19,6 +19,7 @@ from pyhist.profile import Profile
 
 from pycanvas import Canvas, data, paletteaxis
 from pycanvas.boxes import PixelBoxes, area_boxes
+from pycanvas.colors import Colors
 from pycanvas.colourlevels import Levels, cells_of, levels_of
 from pycanvas.model import Primitive
 
@@ -230,3 +231,17 @@ def test_a_level_told_under_the_least_of_the_contents_has_no_part_of_the_scale(m
     made._core["fContour"] = np.array([-5.0, -3.0, 5.0])
     made._core["fZaxis"]["TAttAxis"]["fLabelSize"] = 0.035
     assert [one[0] for one in _written([(made, "colz cjust")], monkeypatch)] == ["-3", "5", "10"]
+
+
+def test_a_fill_of_colour_0_is_no_fill_even_where_the_canvas_saved_the_colour() -> None:
+    """``BOX`` outlines its boxes then, and a canvas that saves a palette saves colour 0 too."""
+    colours = Colors()
+    colours.adopt([Primitive("TColor", {"fNumber": n, "fRed": 1.0, "fGreen": 1.0, "fBlue": blue})
+                   for n, blue in ((0, 1.0), (5, 0.0))])  # fmt: skip
+    made = _made("cells")
+    fill = made._core["TAttFill"]
+    found = []
+    for colour, style in ((0, 1001), (5, 1001), (5, 0), (7, 1001)):
+        fill["fFillColor"], fill["fFillStyle"] = colour, style
+        found.append(data._saved_colours(SimpleNamespace(colors=colours), made).get("fill"))
+    assert found == [None, "#ffff00", None, None]

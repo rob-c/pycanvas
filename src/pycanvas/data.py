@@ -84,12 +84,17 @@ def _saved_colours(scene: Scene, obj: Any) -> dict[str, Any]:
             style[keyword] = scene.colors.hexed(index)
     if "color" in style:  # which is the markers' too, where they are given none of their own
         style.setdefault("markercolor", scene.colors.hexed(lookup(obj, "fMarkerColor", 1)))
-    fill = lookup(obj, "fFillColor")
-    if fill is not None and int(fill) in saved and int(lookup(obj, "fFillStyle", 0) or 0):
-        style["fill"] = scene.colors.hexed(fill)
+    if _filled(obj) in saved:
+        style["fill"] = scene.colors.hexed(_filled(obj))
     if scene.colors.palette:
         style["palette"] = scene.colors.colormap()
     return style
+
+
+def _filled(obj: Any) -> int | None:
+    """The colour ``obj`` is filled with, if it is: colour 0 is no fill, saved or not."""
+    styled = int(lookup(obj, "fFillStyle", 0) or 0)
+    return (int(lookup(obj, "fFillColor") or 0) or None) if styled else None
 
 
 def _pad_default(obj: Any, option: str) -> str:

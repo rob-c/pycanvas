@@ -73,10 +73,24 @@ def fill_rectangle(rgba: Any, colour: Colour, x: int, y: int, width: int, height
     rgba[place] = blend(rgba[place], colour) if over else colour
 
 
+def _short_of_the_end(
+    start: tuple[int, int], stop: tuple[int, int], thick: int, shape: tuple[int, ...]
+) -> tuple[tuple[int, int], tuple[int, int]]:
+    """A line's ends, those of a level or an upright one moved to where libAfterImage puts it."""
+    moved = [0, 0]
+    for way, size in ((0, shape[1]), (1, shape[0])):
+        if start[way] == stop[way]:
+            first = start[way] - (thick >> 1 if thick > 1 else 0)
+            moved[way] = min(size - thick - 1 - first, 0)
+    return ((start[0] + moved[0], start[1] + moved[1]), (stop[0] + moved[0], stop[1] + moved[1]))
+
+
 def draw_line(rgba: Any, start: tuple[int, int], stop: tuple[int, int], colour: Colour,
               thick: int = 1) -> None:  # fmt: skip
     """A line from pixel to pixel, as the canvas draws one. A thin one that slopes has its
-    first pixel laid on twice, which shows where the colour is not opaque."""
+    first pixel laid on twice, which shows where the colour is not opaque; a level or an
+    upright one that would reach the last row or column is put just short of it."""
+    start, stop = _short_of_the_end(start, stop, max(thick, 1), rgba.shape)
     xs, ys = (np.asarray(one, np.int64) for one in raster.segment_pixels(*start, *stop, thick))
     inside = (xs >= 0) & (ys >= 0) & (xs < rgba.shape[1]) & (ys < rgba.shape[0])
     places = np.unique(np.stack([ys[inside], xs[inside]]), axis=1)

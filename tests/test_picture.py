@@ -158,3 +158,11 @@ def test_a_few_colours_are_named_by_a_letter_each() -> None:
     greys[0, :, :3] = (np.arange(100) * 2)[:, None] & 0xF0
     first = picture.xpm(greys).splitlines()[3]
     assert first == '"100 1 13 1",'
+
+
+def test_a_straight_line_that_would_reach_the_last_row_or_column_stops_short_of_it() -> None:
+    out = np.full((7, 8, 4), 255, np.uint8)
+    for start, stop, thick in (((1, 6), (5, 6), 1), ((7, 0), (7, 3), 2), ((0, 2), (3, 2), 1)):
+        picture.draw_line(out, start, stop, (0, 0, 0, 255), thick)
+    assert ["".join(".#"[int(level == 0)] for level in row) for row in out[..., 0]] == [
+        ".....##.", ".....##.", "####.##.", ".....##.", "........", ".#####..", "........"]

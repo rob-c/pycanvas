@@ -24,13 +24,25 @@ from pycanvas.datapaint import _outline
 from pycanvas.fonts import extent
 from pycanvas.marks import base_style, line_width, marker_path, marker_stamp
 from pycanvas.marks import draw_markers as draw
+from pycanvas.model import Primitive
 from pycanvas.raster import add_line
 from pycanvas.scene import Scene
+from pycanvas.shapes import ellipse
 
 DATA = Path(__file__).parent / "data"
 #: The size of ROOT's pictures, and each size of marker drawn in one.
 WIDE, HIGH = 1000, 600
 SIZES = {"tiny": 0.3, "small": 0.7, "default": 1.0, "large": 2.5, "clear": 1.5}
+
+#: ``ellipses.C``'s: the middle, the radii, the angles, the tilt, the fill and the line's width.
+ELLIPSES = [
+    (0.2, 0.3, 0.15, 0.2, 0, 360, 0, 0, 1),
+    (0.6, 0.5, 0.2, 0.1, 0, 360, 30, 0, 2),
+    (0.8, 0.8, 0.01, 0.01, 0, 360, 0, 0, 1),
+    (0.3, 0.75, 0.1, 0.15, 0, 90, 0, 0, 1),
+    (0.8, 0.2, 0.1, 0.12, 20, 200, 0, 5, 1),
+    (0.55, 0.85, 0.08, 0.08, 0, 360, 0, 3, 3),
+]
 
 
 def _scene(width: int = WIDE, height: int = HIGH, dpi: int = 100) -> Scene:
@@ -205,3 +217,17 @@ def test_a_web_pages_points_are_painted_on_those_pixels():
         rows[paged] = np.where(_shown(scene)[45, :, 0] < 200)[0].tolist()
     assert rows[True] == [10, 11]  # along the edge between two columns, at 11
     assert rows[False] == [10]
+
+
+def test_an_ellipse_is_outlined_in_the_pixels_root_outlines_it_in():
+    """``data/ellipses.C``'s: whole, tilted, filled, small, and slices that go by their centre."""
+    scene = _scene(796, 572)
+    for number, (x, y, across, up, low, high, tilt, fill, width) in enumerate(ELLIPSES):
+        prim = Primitive("TEllipse", {
+            "fX1": x, "fY1": y, "fR1": across, "fR2": up, "fPhimin": low, "fPhimax": high,
+            "fTheta": tilt, "fFillColor": fill, "fFillStyle": 1001 if fill else 0,
+            "fLineColor": 1, "fLineStyle": 1 + number % 2, "fLineWidth": width,
+        })  # fmt: skip
+        ellipse(scene, prim, "")
+    apart = np.abs(_shown(scene) - _roots("ellipses")).max(axis=2) > 30
+    assert apart.sum() <= 100  # between the dashes of a wide outline, where a fill's rim shows

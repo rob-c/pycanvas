@@ -24,13 +24,25 @@ from pycanvas.datapaint import _outline
 from pycanvas.fonts import extent
 from pycanvas.marks import base_style, line_width, marker_path, marker_stamp
 from pycanvas.marks import draw_markers as draw
+from pycanvas.model import Primitive
 from pycanvas.raster import add_line
 from pycanvas.scene import Scene
+from pycanvas.shapes import ellipse
 
 DATA = Path(__file__).parent / "data"
 #: The size of ROOT's pictures, and each size of marker drawn in one.
 WIDE, HIGH = 1000, 600
 SIZES = {"tiny": 0.3, "small": 0.7, "default": 1.0, "large": 2.5, "clear": 1.5}
+
+#: ``ellipses.C``'s: the middle, the radii, the angles, the tilt, the fill and the line's width.
+ELLIPSES = [
+    (0.2, 0.3, 0.15, 0.2, 0, 360, 0, 0, 1),
+    (0.6, 0.5, 0.2, 0.1, 0, 360, 30, 0, 2),
+    (0.8, 0.8, 0.01, 0.01, 0, 360, 0, 0, 1),
+    (0.3, 0.75, 0.1, 0.15, 0, 90, 0, 0, 1),
+    (0.8, 0.2, 0.1, 0.12, 20, 200, 0, 5, 1),
+    (0.55, 0.85, 0.08, 0.08, 0, 360, 0, 3, 3),
+]
 
 
 def _scene(width: int = WIDE, height: int = HIGH, dpi: int = 100) -> Scene:
@@ -140,3 +152,82 @@ def test_an_outline_drops_to_the_baseline_at_an_end_inside_the_frame(ends, first
     layer = SimpleNamespace(edges=[0.0, 1.0, 2.0, 3.0], values=[1.0, 4.0, 2.0], baseline=None)
     xs, ys = _outline(SimpleNamespace(ax=axes), layer)
     assert (xs[0], ys[0]) == first and (xs[-1], ys[-1]) == last
+
+
+def test_a_web_pages_level_line_is_two_rows_of_pixels_half_as_dark():
+    """ROOT 7's page draws along the edge between two rows, where a picture fills one."""
+    for paged, rows in ((False, [255, 0, 255]), (True, [128, 128, 255])):
+        scene = _scene(60, 40)
+        scene.paged = paged
+        add_line(scene, [(10, 20), (50, 20)], "black", 1, 1)
+        assert np.abs(_shown(scene)[19:22, 30, 0] - rows).max() <= 1
+    scene = _scene(60, 40)
+    scene.paged = True
+    add_line(scene, [(10, 20), (50, 20)], "black", 1, 2)
+    assert 0 < (_shown(scene)[20, 10:50, 0] < 200).sum() < 40  # dashed as it is in a picture
+
+
+@pytest.mark.parametrize("font", [42, 41])
+def test_a_web_page_centres_a_text_on_half_the_height_of_an_x(font):
+    """A formula and a string alike: 0.26 of the size under the point, whatever the letters."""
+    from pycanvas.latex import paint_latex
+
+    low = {}
+    for paged in (False, True):
+        scene = _scene(200, 100)
+        scene.paged = paged
+        paint_latex(scene, "8000", (100, 50),
+                    {"font": font, "size": 0.4, "color": 1, "align": 22, "angle": 0.0})  # fmt: skip
+        dark = np.where((_shown(scene)[:, :, 0] < 128).any(axis=1))[0]
+        low[paged] = int(dark[-1])
+    # to the pixel, and one more where another FreeType shades a letter's last row lighter
+    assert low[True] == pytest.approx(50 + 0.26 * 37, abs=2.0)
+    assert low[False] >= low[True] + 2
+
+
+def test_a_web_pages_point_stands_halfway_between_its_bins_whole_pixels():
+    """And its bar is as long on either side; a point with no bar is on the pixel nearest it."""
+    from pycanvas.datapaint import _whole
+
+    centre = np.array([[10.45, 20.5], [31.4, 7.2]])
+    middle, (up, down, left, right) = _whole(
+        centre, np.array([15.2, 3.0]), np.array([25.7, 9.9]),
+        np.array([7.6, 31.4]), np.array([13.3, 31.4]),
+    )  # fmt: skip
+    assert middle.tolist() == [[11, 21], [31, 7]]
+    assert (up.tolist(), down.tolist()) == ([15, 3], [26, 10])
+    assert (left.tolist(), right.tolist()) == ([8, 31], [14, 31])
+
+
+def test_a_web_pages_points_are_painted_on_those_pixels():
+    from pymultiplot.model import Look, Points
+
+    from pycanvas.datapaint import paint_points
+
+    rows = {}
+    for paged in (False, True):
+        scene = _scene(100, 100)
+        scene.pad = SimpleNamespace(margins=(0, 0, 0, 0))
+        scene.paged = paged
+        scene.ax.set_xlim(0, 100)
+        scene.ax.set_ylim(0, 100)
+        half = np.array([2.85])
+        paint_points(scene, Points(x=np.array([10.45]), y=np.array([50.0]), xlow=half, xhigh=half,
+                                   ylow=half * 4, yhigh=half * 4, look=Look(color="black")))
+        rows[paged] = np.where(_shown(scene)[45, :, 0] < 200)[0].tolist()
+    assert rows[True] == [10, 11]  # along the edge between two columns, at 11
+    assert rows[False] == [10]
+
+
+def test_an_ellipse_is_outlined_in_the_pixels_root_outlines_it_in():
+    """``data/ellipses.C``'s: whole, tilted, filled, small, and slices that go by their centre."""
+    scene = _scene(796, 572)
+    for number, (x, y, across, up, low, high, tilt, fill, width) in enumerate(ELLIPSES):
+        prim = Primitive("TEllipse", {
+            "fX1": x, "fY1": y, "fR1": across, "fR2": up, "fPhimin": low, "fPhimax": high,
+            "fTheta": tilt, "fFillColor": fill, "fFillStyle": 1001 if fill else 0,
+            "fLineColor": 1, "fLineStyle": 1 + number % 2, "fLineWidth": width,
+        })  # fmt: skip
+        ellipse(scene, prim, "")
+    apart = np.abs(_shown(scene) - _roots("ellipses")).max(axis=2) > 30
+    assert apart.sum() <= 100  # between the dashes of a wide outline, where a fill's rim shows

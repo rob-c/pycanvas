@@ -25,7 +25,7 @@ from . import fonts, latexmarks
 from .latexform import EMPTY, Box, Form, Mark, Spec, placed
 from .latexscan import Found, LatexError, check, scan
 from .scene import Scene
-from .text import glyphs, nint, symbol_text
+from .text import MIDDLE, glyphs, nint, symbol_text
 
 __all__ = ["Layout", "LatexError", "paint_latex", "plain_text"]
 
@@ -319,7 +319,10 @@ def _laid_out(
     form = layout.analyse(text, spec).form
     across, up = divmod(int(attributes["align"]), 10)
     x, y = at
-    y += {0: -form.under, 2: form.height * 0.5 - form.under + 1.0, 3: form.over}.get(up, 0.0)
+    middle = form.height * 0.5 - form.under + 1.0
+    if scene.paged:
+        middle = MIDDLE * fonts.draw_em(size * basis)
+    y += {0: -form.under, 2: middle, 3: form.over}.get(up, 0.0)
     x -= {2: form.width / 2, 3: form.width}.get(across, 0.0)
     marks: list[Mark] = []
     layout.analyse(text, spec).paint(x, y, marks)

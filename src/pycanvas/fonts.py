@@ -31,6 +31,8 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .reach import reach
+
 __all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "face_file",
            "flags", "known", "measure_em", "metrics", "outline", "properties"]  # fmt: skip
 
@@ -339,6 +341,15 @@ def _ceil(value: int) -> int:
     return -(-value // 64)
 
 
+def _upright(char: str, code: int, em: int, glyph: Any) -> tuple[int, int, int]:
+    """How low and how high a glyph goes, and how far above the baseline it is said to: as
+    ROOT's own Helvetica has them, or as the face drawn does."""
+    ends = None if int(code) // 10 in TTF_FILES else reach(char, code, em)
+    if ends is not None:
+        return (*ends, ends[1])
+    return int(glyph.bbox[1]), int(glyph.bbox[3]), int(glyph.horiBearingY)
+
+
 @functools.lru_cache(maxsize=65536)
 def extent(text: str, code: int, em: int) -> Extent:
     """``text`` in ``fTextFont`` ``code`` at ``em`` pixels, laid out as ``TTF`` lays it out.
@@ -359,7 +370,8 @@ def extent(text: str, code: int, em: int) -> Extent:
             pen += int(font.get_kerning(previous, index, unfitted))
         previous = index
         glyph = font.load_glyph(index, no_hinting)
-        xmin, ymin, xmax, ymax = glyph.bbox
+        xmin, _, xmax, _ = glyph.bbox
+        ymin, ymax, rise = _upright(char, code, em, glyph)
         at = pen if xmax > xmin else 0  # a blank has no outline to move: its box is the origin
         box = [
             min(box[0], _floor(at + xmin)),
@@ -368,7 +380,7 @@ def extent(text: str, code: int, em: int) -> Extent:
             max(box[3], _ceil(ymax)),
         ]
         pen += int(glyph.horiAdvance)
-        top = max(top, int(glyph.horiBearingY))
+        top = max(top, rise)
     if box[0] > box[2]:
         return Extent(0, 0, 0, pen, top)
     blanks = len(text) - len(text.rstrip(" "))

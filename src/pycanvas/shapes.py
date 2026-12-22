@@ -23,8 +23,8 @@ from .text import glyphs, pixel_size
 
 __all__ = ["SHAPES", "canvas_point", "write"]
 
-#: The points an ellipse's outline is drawn with, round a whole turn.
-ELLIPSE_POINTS = 181
+#: The most sides an ellipse is drawn with, as ``TEllipse::PaintEllipse`` has it.
+ELLIPSE_SIDES = 200
 #: How long an arrow's head is when ``fArrowSize`` was never set, as a fraction of the pad.
 ARROW_SIZE = 0.05
 #: How much bigger than ``fArrowSize`` of the pad's height matplotlib's arrow must be
@@ -271,10 +271,25 @@ def box(scene: Scene, prim: Primitive, option: str) -> None:
     ))  # fmt: skip
 
 
-def _outline(prim: Primitive) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
+def _turns(scene: Scene, prim: Primitive) -> int:
+    """How many sides ``TEllipse::PaintEllipse`` gives the curve: more the longer it is in the
+    pad, from eight to :data:`ELLIPSE_SIDES`."""
+    turn = (float(prim.get("fPhimax", 360.0)) - float(prim.get("fPhimin", 0.0))) / 360
+    radii = float(prim.get("fR1", 0.0)), float(prim.get("fR2", 0.0))
+    x, y = float(prim.get("fX1", 0.0)), float(prim.get("fY1", 0.0))
+    (left, top), (right, bottom) = (
+        canvas_points(scene, [x, x + (radii[0] or 1.0)], [y, y + (radii[1] or 1.0)], prim.ndc)
+    )  # fmt: skip
+    wide = scene.pixels[0] * (radii[0] or 1.0) / (abs(right - left) or 1.0)
+    high = scene.pixels[1] * (radii[1] or 1.0) / (abs(bottom - top) or 1.0)
+    sides = int(ELLIPSE_SIDES * math.pi * sum(radii) / (wide + high) * turn)
+    return min(max(sides, 8), ELLIPSE_SIDES)
+
+
+def _curve(prim: Primitive, sides: int) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any]]:
     """The points round an ellipse, or round the slice of one it is limited to."""
     low, high = float(prim.get("fPhimin", 0.0)), float(prim.get("fPhimax", 360.0))
-    turn = np.radians(np.linspace(low, high, ELLIPSE_POINTS))
+    turn = np.radians(np.linspace(low, high, sides + 1))
     across, up = (
         float(prim.get("fR1", 0.0)) * np.cos(turn),
         float(prim.get("fR2", 0.0)) * np.sin(turn),
@@ -282,20 +297,23 @@ def _outline(prim: Primitive) -> tuple[np.ndarray[Any, Any], np.ndarray[Any, Any
     tilt = math.radians(float(prim.get("fTheta", 0.0)))
     xs = across * math.cos(tilt) - up * math.sin(tilt)
     ys = across * math.sin(tilt) + up * math.cos(tilt)
-    if high - low < 360.0:
-        xs, ys = np.append(xs, 0.0), np.append(ys, 0.0)  # a slice closes on its centre
+    if high - low < 360.0:  # a slice goes by its centre, and back to where it began
+        xs, ys = np.append(xs, (0.0, xs[0])), np.append(ys, (0.0, ys[0]))
     return xs + float(prim.get("fX1", 0.0)), ys + float(prim.get("fY1", 0.0))
 
 
 def ellipse(scene: Scene, prim: Primitive, _option: str) -> None:
-    """A ``TEllipse``: radii, a tilt, and the angles it runs between."""
+    """A ``TEllipse``: radii, a tilt, and the angles it runs between. Its inside is filled to
+    the middles of its outline's pixels, which are whole ones, as a ``TPolyLine``'s are."""
     from matplotlib.patches import Polygon
 
-    xs, ys = _outline(prim)
-    _filled(scene, prim, Polygon(
-        np.column_stack([xs, ys]), closed=True, transform=scene.ax.transData, clip_on=False,
-        zorder=scene.layer(), **patch_style(scene, prim),
-    ))  # fmt: skip
+    points = canvas_points(scene, *_curve(prim, _turns(scene, prim)), prim.ndc)
+    if scene.fill(prim) is not None:
+        _filled(scene, prim, Polygon(
+            np.rint(points) + 0.5, closed=True, transform=scene.display, clip_on=False,
+            zorder=scene.layer(), **patch_style(scene, prim, outline=False),
+        ))  # fmt: skip
+    _line_of(scene, prim, points)
 
 
 def marker(scene: Scene, prim: Primitive, _option: str) -> None:

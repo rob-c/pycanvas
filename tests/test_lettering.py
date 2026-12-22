@@ -13,8 +13,10 @@ import matplotlib
 import numpy as np
 import pytest
 
+from pycanvas import fonts
 from pycanvas.fonts import measure_em
 from pycanvas.picture import draw_text, fill_rectangle, read
+from pycanvas.reach import reach
 
 DATA = Path(__file__).parent / "data"
 FONT = str(Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf")
@@ -53,3 +55,30 @@ def test_an_edge_is_not_opaque_and_what_the_font_has_not_is_left_out() -> None:
     assert (here == again).all()
     draw_text(again, "", FONT, 20, (10, 10), (1, 2, 3, 255))
     assert (here == again).all()
+
+
+@pytest.mark.parametrize(("text", "em", "ends"), [
+    ('A RooPlot of "time"', 19, (15, 1)),
+    ('A RooPlot of "cos(alpha)"', 19, (14, 5)),
+    ("Histogram of hh_cos__t_cosa", 19, (15, 5)),
+    ("plain", 19, (15, 5)),
+    ("plain", 24, (18, 6)),
+    ("Gauss", 24, (18, 1)),
+])  # fmt: skip
+def test_bold_letters_reach_as_far_up_and_down_as_roots_whatever_face_draws_them(text, em, ends):
+    """ROOT 6.40's own ``TLatex::GetYsize`` of each is the sum, at those two sizes of a pad."""
+    found = fonts.extent(text, 62, em)
+    assert (found.ascent, found.descent) == ends
+    assert fonts.extent(text, 2, em) == found  # a font below 10 is the same bold one
+
+
+def test_a_letter_of_no_known_height_is_as_tall_as_the_face_that_draws_it(monkeypatch):
+    assert reach("\N{LATIN SMALL LETTER E WITH ACUTE}", 42, 20) is None
+    assert reach("g", 132, 20) is None
+    assert reach("g", 2, 100) == reach("g", 62, 100) == (-1395, 3514)
+    own = fonts.face(42)
+    monkeypatch.setitem(fonts.TTF_FILES, 4, own)
+    fonts.extent.cache_clear()
+    loaded = fonts.extent("g", 42, 1000)
+    fonts.extent.cache_clear()
+    assert loaded.descent != 0

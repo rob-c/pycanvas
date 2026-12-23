@@ -78,25 +78,23 @@ def _coverage(one: Place, path: str, em: int) -> tuple[Any, int, int]:
     it, fraction of a pixel included, then ``FT_Render_Glyph``'s map of how much of each
     pixel it covers, with the map's left and top from the origin.
 
-    ``FT_Glyph_Transform`` moves the outline in FreeType's own fixed point, so the
-    fraction of the pen is in the map's edges, which is what a glyph drawn at a whole
-    pixel differs by; the map's left and top are its box, as ``FT_Glyph_To_Bitmap``
-    works them out.
+    The glyph is taken out of the face's own slot as one of its own - ``FT_Get_Glyph`` -
+    and rendered where the pen reached it, its origin given to ``FT_Glyph_To_Bitmap`` as
+    a vector in FreeType's own fixed point, which no raw call of the library needs. The
+    fraction of the pen lands in the map's edges, which is what a glyph drawn at a whole
+    pixel differs by; the map's left and top are its box, as the bitmap glyph keeps them.
     """
-    from freetype.raw import FT_Outline_Translate
-
     freetype = _freetype()
     face = _face(path)
     face.set_char_size(em * PART, em * PART, 72, 72)
     face.load_glyph(one.index, freetype.FT_LOAD_NO_HINTING)
-    slot = face.glyph
-    FT_Outline_Translate(slot._FT_GlyphSlot.contents.outline, one.pen, 0)
-    slot.render(freetype.FT_RENDER_MODE_NORMAL)
-    bitmap = slot.bitmap
+    glyph = face.glyph.get_glyph()  # held: a bitmap taken of a glyph no one keeps is empty
+    drawn = glyph.to_bitmap(freetype.FT_RENDER_MODE_NORMAL, freetype.Vector(one.pen, 0))
+    bitmap = drawn.bitmap
     rows, pitch, wide = bitmap.rows, bitmap.pitch, bitmap.width
     flat = np.frombuffer(bytes(bitmap.buffer), dtype=np.uint8)
     cover = flat.reshape(rows, pitch)[:, :wide] if rows else np.zeros((0, max(wide, 1)), "u1")
-    return cover, slot.bitmap_left, slot.bitmap_top
+    return cover, drawn.left, drawn.top
 
 
 def _picture(renderer: Any) -> Any:

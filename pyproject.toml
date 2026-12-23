@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pycanvas"
-version = "1.4.0"
+version = "1.4.1"
 description = "Pure-Python 2-D/3-D scientific canvas compositor, TLatex maths parser, font metrics, and painter"
 readme = "README.md"
 requires-python = ">=3.10"

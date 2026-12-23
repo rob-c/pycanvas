@@ -223,7 +223,10 @@ def patch_style(scene: Scene, prim: Any, outline: bool = True) -> dict[str, Any]
         "facecolor": "none",
         "edgecolor": style["color"] if outline else "none",
         "linewidth": style["linewidth"] if outline else 0.0,
-        "linestyle": style["linestyle"],
+        # a fill patch's outline is zero wide and never drawn, and a dash pattern on
+        # one is scaled by the width it would be drawn at - to nothing, which a
+        # matplotlib that checks refuses
+        "linestyle": style["linestyle"] if outline else "solid",
     }
     if filled is not None:
         made["facecolor"] = filled["facecolor"]

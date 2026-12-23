@@ -4,13 +4,18 @@ ROOT draws text in a picture with FreeType, from fonts it ships: font 4x is
 TeX Gyre Heros, a Helvetica, 1x, 2x, 3x and 13x the FreeSerif Times, 8x to
 11x FreeMono's Courier, 12x and 15x Symbol, whose Greek letters sit
 where the Latin ones would, 16x to 28x STIX in all its sizes, and 29x a
-face of Chinese and Japanese. None of those is taken from ROOT here; each is
-the first installed of a list of faces with the same widths - TeX Gyre
-Heros, Nimbus Sans, Helvetica, Arial, Liberation Sans, then matplotlib's
-own DejaVu Sans, which is always there and a little wider - and Symbol is
-matplotlib's STIX, its Greek written as Unicode. Only TrueType files are
-taken (``.ttf`` and ``.ttc``), which every matplotlib writes into a PDF;
-an OpenType Heros installed as ``.otf`` is passed over for the next.
+face of Chinese and Japanese. Those exact faces are shipped with this
+engine in its ``faces`` directory, because a picture's pixels are compared
+with pictures drawn from these outlines: no face a machine happens to
+have installed - Arial for TeX Gyre Heros on macOS, another cut of STIX, a
+Symbol of twice the width - keeps both the same advances and the same
+curves. :func:`face` takes the shipped one; where the kit has been stripped
+out of an installation it falls to the first installed of a list of faces
+with the same widths - TeX Gyre Heros, Nimbus Sans, Helvetica, Arial,
+Liberation Sans, then matplotlib's own DejaVu Sans, which is always there
+and a little wider - and Symbol becomes matplotlib's STIX, its Greek
+written as Unicode. Only TrueType and OpenType files are taken (``.ttf``,
+``.ttc`` and ``.otf``), which every matplotlib writes into a PDF.
 
 A size is ROOT's too. A text size is a fraction of the pad's shorter side
 in pixels (or, for a font of precision 3, pixels); FreeType is given
@@ -33,8 +38,9 @@ import numpy as np
 
 from .reach import reach
 
-__all__ = ["Extent", "TTF_FILES", "add_ttf", "draw_em", "extent", "face", "face_file",
-           "flags", "known", "measure_em", "metrics", "outline", "properties"]  # fmt: skip
+__all__ = ["Extent", "FACES", "KIT", "Place", "TTF_FILES", "add_ttf", "draw_em", "extent", "face",
+           "face_file", "flags", "kit_face", "known", "measure_em", "metrics", "outline",
+           "places", "properties"]  # fmt: skip
 
 #: FreeType's scale in ``TTF::SetTextSize``: a size's pixels to an em's.
 TTF_SCALE = 0.93376068
@@ -96,8 +102,26 @@ FONTS: dict[int, tuple[tuple[str, ...], bool, bool]] = {
     },
     29: (CJK, False, False),
 }  # fmt: skip
-#: The files a face may be read from: TrueType, which every matplotlib embeds in a PDF.
-TRUETYPE = (".ttf", ".ttc")
+#: The files a face may be read from: TrueType and OpenType, which every matplotlib embeds in a PDF.
+TRUETYPE = (".ttf", ".ttc", ".otf")
+#: The face each font id is drawn from when this engine's kit is installed: the files
+#: ``TTF::SetTextFont``'s table names, whose outlines and advances are what a picture's
+#: text is compared with, pixel for pixel.
+KIT: dict[int, str] = {
+    0: "FreeSansBold.otf", 1: "FreeSerifItalic.otf", 2: "FreeSerifBold.otf",
+    3: "FreeSerifBoldItalic.otf", 4: "texgyreheros-regular.otf",
+    5: "texgyreheros-italic.otf", 6: "texgyreheros-bold.otf",
+    7: "texgyreheros-bolditalic.otf", 8: "FreeMono.otf", 9: "FreeMonoOblique.otf",
+    10: "FreeMonoBold.otf", 11: "FreeMonoBoldOblique.otf", 12: "symbol.ttf",
+    13: "FreeSerif.otf", 14: "wingding.ttf", 15: "symbol.ttf",
+    16: "STIXGeneral.otf", 17: "STIXGeneralItalic.otf", 18: "STIXGeneralBol.otf",
+    19: "STIXGeneralBolIta.otf", 20: "STIXSiz1Sym.otf", 21: "STIXSiz1SymBol.otf",
+    22: "STIXSiz2Sym.otf", 23: "STIXSiz2SymBol.otf", 24: "STIXSiz3Sym.otf",
+    25: "STIXSiz3SymBol.otf", 26: "STIXSiz4Sym.otf", 27: "STIXSiz4SymBol.otf",
+    28: "STIXSiz5Sym.otf", 29: "DroidSansFallback.ttf",
+}  # fmt: skip
+#: Where the kit's faces are: this package's own ``faces`` directory.
+FACES = Path(__file__).with_name("faces")
 #: The TrueType file a font id is drawn from, by ``fTextFont // 10``: what
 #: ``TWebCanvas::AddFont`` loaded, which ROOT draws like a font of its own. A registered id
 #: takes the file it was given rather than the faces :data:`FONTS` would look for.
@@ -159,18 +183,35 @@ def add_ttf(code: int, path: str) -> None:
     face_of.cache_clear()  # a string already laid out in the font it replaced
 
 
+def kit_face(code: int) -> str | None:
+    """The shipped face of ``fTextFont`` ``code``, or ``None`` where the kit has none.
+
+    A kit that an installation has stripped of its faces falls back to what is installed,
+    as :func:`face` does; the check is on the file, not the id, so a half-stripped kit
+    draws what it still has from the kit and the rest from installed faces.
+    """
+    name = KIT.get(int(code) // 10)
+    path = FACES / name if name is not None else None
+    return str(path) if path is not None and path.is_file() else None
+
+
 @functools.cache
 def face(code: int) -> str:
-    """The file ``fTextFont`` ``code`` is drawn from: the first of its faces installed.
+    """The file ``fTextFont`` ``code`` is drawn from: the kit's face, or the first of its
+    faces installed.
 
-    A face with no file of the style asked for falls to the next; when none
-    has one, matplotlib's own nearest DejaVu is taken.
+    The kit's face is taken first, whose outlines are what a picture is compared with; a
+    face with no file of the style asked for falls to the next; when none has one,
+    matplotlib's own nearest DejaVu is taken.
     """
     from matplotlib import font_manager
 
     registered = TTF_FILES.get(int(code) // 10)
     if registered is not None:
         return registered
+    shipped = kit_face(code)
+    if shipped is not None:
+        return shipped
     faces, italic, bold = FONTS.get(int(code) // 10, FONTS[4])
     entries = font_manager.fontManager.ttflist
     for family in faces:
@@ -187,16 +228,19 @@ def face(code: int) -> str:
     return str(font_manager.findfont(prop))
 
 
-#: Where a Symbol character its face has not is looked for: matplotlib's STIX, and
-#: its face of the pieces of big brackets.
-SYMBOL_FALLBACKS = ("STIXGeneral", "STIXSizeOneSym")
+#: Where a Symbol character its face has not is looked for: the kit's STIX faces, and its
+#: face of the pieces of big brackets.
+SYMBOL_FALLBACKS = {"STIXGeneral": "STIXGeneral.otf", "STIXSizeOneSym": "STIXSiz1Sym.otf"}
 
 
 @functools.cache
 def _fallback(family: str) -> str:
-    """The file matplotlib finds for ``family``, looked for once."""
+    """The kit's file for ``family``, or the file matplotlib finds for it, looked for once."""
     from matplotlib import font_manager
 
+    name = SYMBOL_FALLBACKS.get(family)
+    if name is not None and (FACES / name).is_file():
+        return str(FACES / name)
     return str(font_manager.findfont(font_manager.FontProperties(family=family)))
 
 
@@ -257,14 +301,22 @@ class Metrics(NamedTuple):
     advance: float
 
 
-#: How far right of its origin, in ems, ROOT's STIX draws an accent that matplotlib's, a
-#: later release of it, draws left of it: upright and italic, and bold.
+#: How far right of its origin, in ems, an accent that a face installed in place of the kit's
+#: STIX draws left of where ROOT's own release of it has it: upright and italic, and bold.
+#: The kit's own faces need no such move; these are for the cuts matplotlib ships, whose
+#: accents were moved after the release ROOT carries.
 ASIDE = {16: 0.48, 17: 0.48, 18: 0.51, 19: 0.51}
 
 
-def _aside(char: str, code: int) -> float:
-    """How far ``char`` is moved to be where ROOT's own release of its face has it."""
-    return ASIDE.get(int(code) // 10, 0.0) if unicodedata.combining(char) else 0.0
+def _aside(char: str, code: int, path: str) -> float:
+    """How far ``char`` is moved to be where ROOT's own release of its face has it.
+
+    Only a face standing in for the kit's is moved: the kit's own is ROOT's release, and
+    its accents are already where ROOT draws them.
+    """
+    if not unicodedata.combining(char) or Path(path).is_relative_to(FACES):
+        return 0.0
+    return ASIDE.get(int(code) // 10, 0.0)
 
 
 @functools.lru_cache(maxsize=4096)
@@ -274,10 +326,11 @@ def metrics(char: str, code: int) -> Metrics:
 
     loading = getattr(ft2font, "LoadFlags", None)
     unscaled = loading.NO_SCALE if loading is not None else ft2font.LOAD_NO_SCALE
-    font = face_file(face_of(code, char))
+    path = face_of(code, char)
+    font = face_file(path)
     glyph = font.load_glyph(font.get_char_index(ord(char)), unscaled)
     em, top = font.units_per_EM, glyph.horiBearingY
-    left = glyph.horiBearingX / em + _aside(char, code)
+    left = glyph.horiBearingX / em + _aside(char, code, path)
     return Metrics(left, (top - glyph.height) / em, left + glyph.width / em, top / em,
                    glyph.horiAdvance / em)  # fmt: skip
 
@@ -291,11 +344,12 @@ def outline(char: str, code: int) -> Any:
     """``char``'s outline in ``fTextFont`` ``code``, :data:`OUTLINE` units to the em, ``y`` up."""
     from matplotlib.path import Path
 
-    font = face_file(face_of(code, char))
+    path = face_of(code, char)
+    font = face_file(path)
     font.set_size(float(OUTLINE), 72.0)
     font.load_char(ord(char), flags()[0])
     corners, codes = font.get_path()
-    return Path(corners + np.array([_aside(char, code) * OUTLINE, 0.0]), codes)
+    return Path(corners + np.array([_aside(char, code, path) * OUTLINE, 0.0]), codes)
 
 
 def flags() -> tuple[Any, Any]:
@@ -341,13 +395,63 @@ def _ceil(value: int) -> int:
     return -(-value // 64)
 
 
-def _upright(char: str, code: int, em: int, glyph: Any) -> tuple[int, int, int]:
+def _upright(one: Place, code: int, em: int) -> tuple[int, int, int]:
     """How low and how high a glyph goes, and how far above the baseline it is said to: as
     ROOT's own Helvetica has them, or as the face drawn does."""
-    ends = None if int(code) // 10 in TTF_FILES else reach(char, code, em)
+    ends = None if int(code) // 10 in TTF_FILES else reach(one.char, code, em)
     if ends is not None:
         return (*ends, ends[1])
-    return int(glyph.bbox[1]), int(glyph.bbox[3]), int(glyph.horiBearingY)
+    return one.bottom, one.top, one.rise
+
+
+class Place(NamedTuple):
+    """One glyph of a laid-out string: which it is, where the pen reached it, and the box
+    the face gives it, in FreeType's 64ths of a pixel.
+
+    ``TTF::LayoutGlyphs`` walks a string this way, kerning added to the pen before a
+    glyph's origin and its advance after, and keeps each glyph's outline for drawing:
+    :func:`places` keeps what drawing one needs of it instead.
+    """
+
+    char: str
+    index: int
+    pen: int
+    left: int
+    bottom: int
+    right: int
+    top: int
+    rise: int
+    advance: int
+
+
+@functools.lru_cache(maxsize=65536)
+def places(text: str, code: int, em: int) -> tuple[Place, ...]:
+    """The run of ``text`` in ``fTextFont`` ``code`` at ``em`` pixels: each of its glyphs
+    with the origin ``TTF::LayoutGlyphs`` gives it.
+
+    Kerning is added to the pen before a glyph is laid down and its advance after it,
+    both unfitted and unhinted as ROOT takes them; the origins keep their fractions of
+    a pixel, which is what a glyph drawn from one is moved by.
+    """
+    font = face_file(face_of(code, text))
+    font.set_size(float(em), 72.0)
+    no_hinting, unfitted = flags()
+    pen = 0
+    previous = 0
+    found: list[Place] = []
+    for char in text:
+        index = font.get_char_index(ord(char))
+        if not index:
+            continue
+        if previous:
+            pen += int(font.get_kerning(previous, index, unfitted))
+        previous = index
+        glyph = font.load_glyph(index, no_hinting)
+        left, bottom, right, top = glyph.bbox
+        found.append(Place(char, index, pen, left, bottom, right, top,
+                           int(glyph.horiBearingY), int(glyph.horiAdvance)))
+        pen += int(glyph.horiAdvance)
+    return tuple(found)
 
 
 @functools.lru_cache(maxsize=65536)
@@ -358,32 +462,22 @@ def extent(text: str, code: int, em: int) -> Extent:
     """
     font = face_file(face_of(code, text))
     font.set_size(float(em), 72.0)
-    no_hinting, unfitted = flags()
     pen = top = 0
     box = [32000, 32000, -32000, -32000]
-    previous = 0
-    for char in text:
-        index = font.get_char_index(ord(char))
-        if not index:
-            continue
-        if previous:
-            pen += int(font.get_kerning(previous, index, unfitted))
-        previous = index
-        glyph = font.load_glyph(index, no_hinting)
-        xmin, _, xmax, _ = glyph.bbox
-        ymin, ymax, rise = _upright(char, code, em, glyph)
-        at = pen if xmax > xmin else 0  # a blank has no outline to move: its box is the origin
+    for one in places(text, code, em):
+        ymin, ymax, rise = _upright(one, code, em)
+        at = one.pen if one.right > one.left else 0  # a blank has no outline to move
         box = [
-            min(box[0], _floor(at + xmin)),
+            min(box[0], _floor(at + one.left)),
             min(box[1], _floor(ymin)),
-            max(box[2], _ceil(at + xmax)),
+            max(box[2], _ceil(at + one.right)),
             max(box[3], _ceil(ymax)),
         ]
-        pen += int(glyph.horiAdvance)
+        pen = one.pen + one.advance
         top = max(top, rise)
     if box[0] > box[2]:
         return Extent(0, 0, 0, pen, top)
     blanks = len(text) - len(text.rstrip(" "))
-    trailing = _floor(int(font.load_char(32, no_hinting).horiAdvance)) * blanks if blanks else 0
+    trailing = _floor(int(font.load_char(32, flags()[0]).horiAdvance)) * blanks if blanks else 0
     width = box[2] + max(-box[0], 0) + trailing
     return Extent(width, box[3], abs(box[1]), pen, top)

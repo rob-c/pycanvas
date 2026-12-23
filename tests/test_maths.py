@@ -323,7 +323,12 @@ def test_an_accent_of_stix_is_where_roots_release_of_it_has_it(
 ) -> None:
     assert fonts.metrics("̀", 162).left == pytest.approx(0.109)
     assert fonts.metrics("̀", 182).left == pytest.approx(0.141)
-    assert fonts.outline("̀", 162).vertices[:, 0].min() > 0.0
+    # the kit's own STIX has the accent start at the origin itself, where ROOT draws it;
+    # a face standing in for it is moved there by the aside, from left of the origin
+    assert fonts.outline("̀", 162).vertices[:, 0].min() >= 0.0
+    assert fonts._aside("̀", 162, str(fonts.FACES / "STIXGeneral.otf")) == 0.0
+    assert fonts._aside("̀", 162, "/installed/STIXGeneral.ttf") == 0.48
+    assert fonts._aside("a", 162, "/installed/STIXGeneral.ttf") == 0.0
     flags = getattr(ft2font, "LoadFlags", None)
     if flags is not None:  # a matplotlib before 3.10 has the one spelling alone
         monkeypatch.setattr(ft2font, "LoadFlags", None)

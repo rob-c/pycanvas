@@ -69,7 +69,11 @@ def test_bold_letters_reach_as_far_up_and_down_as_roots_whatever_face_draws_them
     """ROOT 6.40's own ``TLatex::GetYsize`` of each is the sum, at those two sizes of a pad."""
     found = fonts.extent(text, 62, em)
     assert (found.ascent, found.descent) == ends
-    assert fonts.extent(text, 2, em) == found  # a font below 10 is the same bold one
+    below = fonts.extent(text, 2, em)  # the serif bold, another face of the same heights
+    assert (below.width, below.ascent, below.descent) == (found.width, found.ascent, found.descent)
+    # their pens end apart, as ROOT's own two faces do: FreeSerifBold's advances are not
+    # Heros Bold's, by as much as 4 of FreeType's 64ths of a pixel over a string this long
+    assert abs(below.advance - found.advance) <= 4
 
 
 def test_a_letter_of_no_known_height_is_as_tall_as_the_face_that_draws_it(monkeypatch):

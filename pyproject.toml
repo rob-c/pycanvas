@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pycanvas"
-version = "1.3.2"
+version = "1.4.0"
 description = "Pure-Python 2-D/3-D scientific canvas compositor, TLatex maths parser, font metrics, and painter"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -30,8 +30,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-matplotlib = ["matplotlib>=3.6"]
-test = ["pytest>=7", "matplotlib>=3.6"]
+matplotlib = ["matplotlib>=3.6", "freetype-py>=2.3"]
+test = ["pytest>=7", "matplotlib>=3.6", "freetype-py>=2.3"]
 
 [project.urls]
 Homepage = "https://github.com/rob-c/pycanvas"
@@ -41,7 +41,7 @@ Repository = "https://github.com/rob-c/pycanvas"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pycanvas = ["py.typed"]
+pycanvas = ["py.typed", "faces/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

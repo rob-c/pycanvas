@@ -22,6 +22,7 @@ import warnings
 from typing import Any
 
 from . import fonts
+from .press import Press
 from .scene import Scene
 
 __all__ = ["SYMBOLS", "glyphs", "pixel_size", "symbol_text"]
@@ -104,22 +105,26 @@ def glyphs(
     x, y = nint(at[0]) - across, nint(at[1]) + up
     if len(shown) == 1 and unicodedata.combining(shown):
         return _mark(scene, shown, (x, y), int(font), em, color, angle)
-    drawn = _glyph_text()(
-        x,
-        y,
-        shown,
-        transform=scene.display,
-        fontproperties=fonts.properties(int(font), shown),
-        fontsize=em * 72.0 / scene.figure.dpi,
-        color=color,
-        ha="left",
-        va="baseline",
-        rotation=angle,
-        rotation_mode="anchor",
-        clip_on=False,
-        zorder=scene.layer(),
+    height = scene.layer()
+    drawn = Press(
+        scene, shown, (x, y), int(font), em, color, angle, height,
+        make=lambda: _glyph_text()(
+            x,
+            y,
+            shown,
+            transform=scene.display,
+            fontproperties=fonts.properties(int(font), shown),
+            fontsize=em * 72.0 / scene.figure.dpi,
+            color=color,
+            ha="left",
+            va="baseline",
+            rotation=angle,
+            rotation_mode="anchor",
+            clip_on=False,
+            zorder=height,
+        ),
     )
-    scene.ax.add_artist(drawn)
+    scene.ax.add_artist(drawn.artist)
     return drawn
 
 

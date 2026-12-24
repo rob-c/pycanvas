@@ -396,6 +396,10 @@ def paint_histogram(scene: Scene, h: Histogram, option: str) -> None:
             scene.raise_frame(h)  # the owner's axes painted again, over what came between
         return  # The frame painter supplies axes; neither bins nor statistics are drawn.
     if len(h.axes) > 2:
+        if "GL" in upper:
+            return  # The GL painter owns this one, and with no screen to draw on it paints
+                   # nothing at all - not the box, not the surface, not even the stats. Nor can
+                   # it own the pad: `owner` passes it by, so the pad stays bare.
         if not _boxed(upper):
             scene.skipped.append(f"{_named(h)} (only LEGO, BOX and ISO draw three dimensions here)")
             return

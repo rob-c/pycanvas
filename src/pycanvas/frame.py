@@ -46,13 +46,21 @@ TITLE_X, TITLE_Y, TITLE_SIZE_PAD = 0.5, 0.995, 0.05
 LOG_FLOOR = 1e-3
 
 def owner(pad: Pad) -> tuple[Any, str] | None:
-    """What draws a pad's frame: the first histogram not drawn ``SAME``, or graph drawn ``A``."""
+    """What draws a pad's frame: the first histogram not drawn ``SAME``, or graph drawn ``A``.
+
+    A histogram of three drawn the ``GL`` way cannot: the GL painter owns its
+    drawing, and paints nothing in batch - neither frame nor axes nor box - so
+    the pad stays as bare as ROOT's, and what is drawn after it may own the pad
+    instead.
+    """
     for obj, option in pad.primitives:
         upper = option.upper()
         if isinstance(obj, (Graph, MultiGraph, ScatterPlot)):
             if "A" in upper.replace("SAME", ""):
                 return obj, option
         elif isinstance(obj, (Histogram, Stack, Function, Efficiency)) and "SAME" not in upper:
+            if isinstance(obj, Histogram) and len(obj.axes) > 2 and "GL" in upper:
+                continue
             return obj, option
     return None
 
